@@ -23,6 +23,21 @@ priv fn make_ui_home(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     write_blob(std.path.join(root, ".Trash/old.tmp"), 4000)?
 }
 
+priv fn scan_to_end(mut s: State) needs { std.sys.Fs, std.os.Libc } {
+    let guard: u64 = 0
+    while s.scanning && guard < 8u64 {
+        let _ = on(mut s, Msg.ScanStep, ui.Cmds.new<Msg>())
+        guard += 1u64
+    }
+    assert !s.scanning
+}
+
+priv fn scanned_state(root: str) -> State needs { std.sys.Fs, std.os.Libc } {
+    let s = new_state(root)
+    scan_to_end(mut s)
+    s
+}
+
 test "receipt and row copy are honest about staging, permanence, and unreadable caches" {
     let staged = Receipt { staged_items: 2, staged_bytes: 12_000_000, emptied_items: 0, emptied_bytes: 0, failed_items: 1, failed_bytes: 50_000, had_permanent: false }
     let s1 = receipt_summary(staged)
@@ -50,7 +65,7 @@ test "confirm flow opens, cancels, and stages only the selected category" {
         defer std.r#test.TempDir.close_quiet(move td)
         let root = std.r#test.TempDir.path(td)
         make_ui_home(root)?
-        let s = initial_state(root)
+        let s = scanned_state(root)
         assert s.cats.len() == 4
         assert s.cats[0].selected && s.cats[1].selected && s.cats[2].selected && !s.cats[3].selected
         assert s.total_bytes > 0
@@ -75,9 +90,9 @@ test "confirm flow opens, cancels, and stages only the selected category" {
         assert !std.sys.Fs.exists(std.path.join(root, "Library/Caches/Atlas"))?
         assert std.sys.Fs.exists(std.path.join(root, ".Trash/Atlas"))?
         assert std.sys.Fs.exists(std.path.join(root, "Library/Logs/Atlas/app.log"))?
-        // Apply the queued scan: selection intent is preserved, staged items now count in Trash
-        let c7 = on(mut s, Msg.DoScan, ui.Cmds.new<Msg>())
-        assert !s.scanning
+        // Apply the queued scan steps: selection intent is preserved, staged items now count in Trash
+        scan_to_end(mut s)
+        let c7 = ui.Cmds.new<Msg>()
         assert !s.cats[1].selected && !s.cats[2].selected && !s.cats[3].selected
         assert s.cats[0].bytes == 0
         assert s.cats[1].bytes > 0 && s.cats[2].bytes > 0
@@ -93,7 +108,7 @@ test "confirm dialog blocks state changes and stale confirm-clean is ignored" {
         defer std.r#test.TempDir.close_quiet(move td)
         let root = std.r#test.TempDir.path(td)
         make_ui_home(root)?
-        let s = initial_state(root)
+        let s = scanned_state(root)
         let c0 = on(mut s, Msg.AskClean, ui.Cmds.new<Msg>())
         assert s.confirm
         let before = selected_bytes(s.cats)
@@ -111,5 +126,45 @@ test "confirm dialog blocks state changes and stale confirm-clean is ignored" {
         assert s.receipt is .None
         assert std.sys.Fs.exists(std.path.join(root, "Library/Caches/Atlas"))?
         let _ = c0; let _ = c1; let _ = c2; let _ = c3; let _ = c4; let _ = c5
+    }
+}
+
+test "chunked scan reports progress, cancels between categories, and restores on rescan cancel" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-ui-scan")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_ui_home(root)?
+        let s = new_state(root)
+        assert s.scanning && s.scan_index == 0
+        assert s.cats.len() == 4 && s.total_bytes == 0
+        let c0 = on(mut s, Msg.ScanStep, ui.Cmds.new<Msg>())
+        assert s.scanning && s.scan_index == 1
+        assert s.cats[0].bytes > 0
+        assert s.cats[1].bytes == 0
+        // Cancel an initial scan: completed category stays, the rest are marked pending.
+        let c1 = on(mut s, Msg.CancelScan, ui.Cmds.new<Msg>())
+        assert !s.scanning && s.scan_index == 1
+        assert s.cats[0].bytes > 0
+        // Rescan continues from defaults for categories never scanned.
+        let c2 = on(mut s, Msg.Rescan, ui.Cmds.new<Msg>())
+        assert s.scanning && s.scan_index == 0
+        scan_to_end(mut s)
+        assert s.scan_index == 4 && !s.scanning
+        assert s.cats[1].selected && s.cats[2].selected && !s.cats[3].selected
+        let full_bytes = s.total_bytes
+        assert full_bytes > 0
+        // Deselect Logs, rescan, cancel after one category: complete previous results return.
+        let c3 = on(mut s, Msg.Toggle(1), ui.Cmds.new<Msg>())
+        assert !s.cats[1].selected
+        let c4 = on(mut s, Msg.Rescan, ui.Cmds.new<Msg>())
+        assert s.scanning
+        let c5 = on(mut s, Msg.ScanStep, ui.Cmds.new<Msg>())
+        assert s.scanning && s.scan_index == 1
+        let c6 = on(mut s, Msg.CancelScan, ui.Cmds.new<Msg>())
+        assert !s.scanning && s.scan_index == 4
+        assert s.total_bytes == full_bytes
+        assert !s.cats[1].selected
+        let _ = c0; let _ = c1; let _ = c2; let _ = c3; let _ = c4; let _ = c5; let _ = c6
     }
 }

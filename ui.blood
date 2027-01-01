@@ -7,7 +7,8 @@ pub enum Msg {
     Toggle(u64),
     ToggleExpand(u64),
     Rescan,
-    DoScan,
+    ScanStep,
+    CancelScan,
     AskClean,
     ConfirmCancel,
     ConfirmClean,
@@ -25,6 +26,13 @@ pub struct State {
     pub scanning: bool
     pub confirm: bool
     pub receipt: Option<Receipt>
+    /// Number of categories already scanned in the current pass (4 when complete).
+    pub scan_index: u64
+    pub prev_sel: [bool; 4]
+    pub prev_exp: [bool; 4]
+    /// Complete results saved at the start of a rescan, restored if the user cancels it.
+    pub scan_backup: Vec<CatData>
+    pub seen: Set<std.sys.FileId>
 }
 
 priv fn recalc(mut s: State) {
@@ -39,17 +47,80 @@ priv fn recalc(mut s: State) {
     s.skipped = sk
 }
 
-pub fn initial_state(home: str) -> State needs { std.sys.Fs, std.os.Libc } {
-    let res = scan_home(home)
+priv fn empty_cats() -> Vec<CatData> {
+    let out = Vec.with_capacity<CatData>(4)
+    for cat in CATEGORIES {
+        out.push(CatData {
+            cat,
+            items: Vec.new<Item>(),
+            bytes: 0,
+            files: 0,
+            skipped: 0,
+            selected: false,
+            expanded: false,
+        })
+    }
+    out
+}
+
+/// A fresh state whose scan has not started yet. The window opens on this state and the loop's
+/// kickoff timer sends the first `ScanStep`, so the first frame appears before any disk I/O.
+pub fn new_state(home: str) -> State {
     State {
         home: home.clone(),
-        cats: move res.cats,
-        total_bytes: res.total_bytes,
-        total_files: res.total_files,
-        skipped: res.skipped,
-        scanning: false,
+        cats: empty_cats(),
+        total_bytes: 0,
+        total_files: 0,
+        skipped: 0,
+        scanning: true,
         confirm: false,
         receipt: .None,
+        scan_index: 0,
+        prev_sel: [true, true, true, false],
+        prev_exp: [false, false, false, false],
+        scan_backup: Vec.new<CatData>(),
+        seen: Set.new<std.sys.FileId>(),
+    }
+}
+
+/// Prepare a category-by-category scan, preserving the user's selection and expansion intent.
+pub fn start_scan(mut s: State) {
+    let was_complete = s.scan_index >= 4u64
+    if was_complete && s.cats.len() == 4u64 {
+        for i in 0..4u64 {
+            s.prev_sel[i] = s.cats[i].selected
+            s.prev_exp[i] = s.cats[i].expanded
+        }
+    }
+    let placeholders = empty_cats()
+    let old = std.mem.replace(mut s.cats, move placeholders)
+    if was_complete && old.len() == 4u64 {
+        s.scan_backup = move old
+    } else {
+        s.scan_backup = Vec.new<CatData>()
+    }
+    s.scan_index = 0
+    s.total_bytes = 0
+    s.total_files = 0
+    s.skipped = 0
+    s.scanning = true
+    s.confirm = false
+    s.seen = Set.new<std.sys.FileId>()
+}
+
+/// Cancel an in-flight scan between categories. A rescan restores the previous complete
+/// results; an initial scan keeps the categories already measured and marks the rest
+/// "Not scanned" until the next Rescan.
+pub fn cancel_scan(mut s: State) {
+    if !s.scanning {
+        return
+    }
+    s.scanning = false
+    if s.scan_backup.len() == 4u64 {
+        let restored = std.mem.replace(mut s.scan_backup, Vec.new<CatData>())
+        s.cats = move restored
+        s.scan_index = 4
+        recalc(mut s)
     }
 }
 
@@ -393,7 +464,8 @@ priv fn draw_paths(s: State, i: u64, mut v: ui.View<Msg>) {
 
 priv fn draw_category(s: State, i: u64, mut v: ui.View<Msg>) {
     let c = s.cats[i]
-    let has = c.bytes > 0
+    let pending = i >= s.scan_index && s.scan_index < 4u64
+    let has = c.bytes > 0 && !pending
     let title_st = v.style(ui.Style {
         font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD)
         color: .Some(if has { ivory() } else { ivory().with_alpha(0.36) })
@@ -409,7 +481,7 @@ priv fn draw_category(s: State, i: u64, mut v: ui.View<Msg>) {
     let chip_st = v.style(ui.Style {
         bg: .Some(category_color(c.cat))
         radius: 2.0
-        opacity: if has { 1.0 } else { 0.35 }
+        opacity: if has { 1.0 } else if pending { 0.20 } else { 0.35 }
     })
     let path_label = if c.expanded { "Hide" } else { "Paths" }
     let p_id = v.scope_id().child("paths")
@@ -437,10 +509,14 @@ priv fn draw_category(s: State, i: u64, mut v: ui.View<Msg>) {
             v.rect("chip", ui.Box { style: chip_st, w: .Fixed { pt: 4.0 }, h: .Fixed { pt: 32.0 } })
             v.col("text", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }, { mut v =>
                 v.text("title", c.cat.title(), title_st)
-                let caption = row_caption(c)
+                let caption = if pending {
+                    if s.scanning { "Waiting to scan…" } else { "Not scanned — Rescan to finish" }
+                } else {
+                    row_caption(c)
+                }
                 v.text_box("caption", caption, .Fill, .Fixed { pt: 16.0 }, cap_st)
             })
-            let size_txt = if !has && c.skipped > 0 { "—" } else { format_bytes(c.bytes) }
+            let size_txt = if pending { "—" } else if !has && c.skipped > 0 { "—" } else { format_bytes(c.bytes) }
             v.text("size", size_txt, size_st)
             if c.items.len() > 0 {
                 v.button_box("paths", path_label, .Fixed { pt: 58.0 }, .Fixed { pt: 26.0 }, p_st, Msg.ToggleExpand(i))
@@ -504,7 +580,14 @@ priv fn draw_inspector(s: State, mut v: ui.View<Msg>) {
         }, { mut v =>
             if s.scanning {
                 v.text("big", "Scanning…", total_style)
-                v.text("sub", "Reading the allowlisted cache locations", sub_style)
+                let idx = std.num.min<u64>(s.scan_index, 3u64)
+                let sub = "Reading ${CATEGORIES[idx].title()} · ${idx + 1u64} of 4"
+                v.text("sub", sub, sub_style)
+            } else if s.scan_index < 4u64 {
+                let big = if s.total_bytes > 0 { format_bytes(s.total_bytes) } else { "0 B" }
+                v.text("big", big, total_style)
+                let sub = "Scanned ${s.scan_index} of 4 categories · Rescan to finish"
+                v.text("sub", sub, sub_style)
             } else if s.total_bytes == 0 {
                 v.text("big", "0 B", total_style)
                 let sub = if s.skipped > 0 { "Not readable — grant Full Disk Access in System Settings" } else { "Nothing to clean in the allowlisted locations" }
@@ -601,7 +684,8 @@ priv fn draw_action_bar(s: State, mut v: ui.View<Msg>) {
     let sel = selected_bytes(s.cats)
     let can_clean = !s.scanning && sel > 0
     let note = if s.scanning {
-        "Reading the allowlisted caches…"
+        let idx = std.num.min<u64>(s.scan_index, 3u64)
+        "Scanning ${CATEGORIES[idx].title()} · ${idx + 1u64} of 4…"
     } else if perm {
         "Trash contents are permanently deleted. Everything else selected moves to Trash."
     } else if sel > 0 {
@@ -621,7 +705,11 @@ priv fn draw_action_bar(s: State, mut v: ui.View<Msg>) {
         gap: 12.0
     }, { mut v =>
         v.text_box("note", note, .Fill, .Fixed { pt: 34.0 }, note_st)
-        draw_secondary_button(mut v, "rescan", "Rescan", Msg.Rescan, !s.scanning)
+        if s.scanning {
+            draw_secondary_button(mut v, "cancel_scan", "Cancel", Msg.CancelScan, true)
+        } else {
+            draw_secondary_button(mut v, "rescan", "Rescan", Msg.Rescan, true)
+        }
         let label = if s.scanning {
             "Scanning…"
         } else if sel == 0 {
@@ -743,31 +831,35 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .SelectAll => { if !s.confirm { select_all_or_none(mut s.cats) } }
         .Rescan => {
             if !s.scanning && !s.confirm {
-                s.scanning = true
                 s.receipt = .None
-                cmds.after(std.time.millis(30i64), Msg.DoScan)
+                start_scan(mut s)
+                cmds.after(std.time.millis(16i64), Msg.ScanStep)
             }
         }
-        .DoScan => {
-            let prev_sel: [bool; 4] = [false, false, false, false]
-            let prev_exp: [bool; 4] = [false, false, false, false]
-            for i in 0..s.cats.len() {
-                if i < 4u64 {
-                    prev_sel[i] = s.cats[i].selected
-                    prev_exp[i] = s.cats[i].expanded
+        .CancelScan => cancel_scan(mut s),
+        .ScanStep => {
+            if s.scanning && s.scan_index < 4u64 {
+                let i = s.scan_index
+                let home = s.home.clone()
+                let d = scan_category(home, CATEGORIES[i], mut s.seen)
+                if d.cat is Category.Trash {
+                    d.selected = false
+                } else {
+                    d.selected = s.prev_sel[i] && d.bytes > 0
                 }
-            }
-            let res = scan_home(s.home)
-            s.cats = move res.cats
-            for i in 0..s.cats.len() {
-                if i < 4u64 {
-                    s.cats[i].selected = prev_sel[i] && s.cats[i].bytes > 0
-                    s.cats[i].expanded = prev_exp[i] && s.cats[i].items.len() > 0
+                d.expanded = s.prev_exp[i] && d.items.len() > 0
+                s.cats[i] = move d
+                s.scan_index = i + 1u64
+                recalc(mut s)
+                if s.scan_index >= 4u64 {
+                    s.scanning = false
+                    s.scan_backup.clear()
+                } else {
+                    cmds.after(std.time.millis(1i64), Msg.ScanStep)
                 }
+            } else if s.scanning {
+                s.scanning = false
             }
-            recalc(mut s)
-            s.scanning = false
-            s.confirm = false
         }
         .AskClean => {
             if !s.scanning && selected_bytes(s.cats) > 0 {
@@ -781,8 +873,8 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                 let rec = clean_selected(s.home, mut s.cats)
                 recalc(mut s)
                 s.receipt = .Some(rec)
-                s.scanning = true
-                cmds.after(std.time.millis(30i64), Msg.DoScan)
+                start_scan(mut s)
+                cmds.after(std.time.millis(16i64), Msg.ScanStep)
             }
         }
         .DismissReceipt => s.receipt = .None,
@@ -806,10 +898,16 @@ pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, st
         }
         theme: ui.tokens.Theme.Dark
     }
+    let kickoff = true
     while !r.should_exit() {
         clean = false
         r.sh.clear()
         r.sh.window_with(ui.app.MAIN, "BloodVessel", spec)
+        if kickoff {
+            // Give the host a first frame before the first synchronous category scan.
+            r.sh.at("kickoff", std.perf.now_ns() + 40_000_000u64, Msg.ScanStep)
+            kickoff = false
+        }
         r.reconcile_windows()
         if !opened {
             if !r.is_open(ui.app.MAIN) {
