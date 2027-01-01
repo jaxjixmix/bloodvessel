@@ -21,13 +21,13 @@ The window opens after the first scan completes (typically a few seconds for lar
 
 ## Install from DMG
 
-Grab `BloodVessel-0.1.0.dmg` (1.4 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.1.0.dmg`):
+Grab `BloodVessel-0.1.1.dmg` (1.4 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.1.1.dmg`):
 
 1. Open the DMG and drag `BloodVessel.app` to `Applications`.
 2. The app is **ad-hoc signed but not notarized** (no Apple Developer ID yet). On first launch, right-click `BloodVessel.app` → **Open**, or approve it in System Settings → Privacy & Security → **Open Anyway**. If macOS quarantined a downloaded copy: `xattr -dr com.apple.quarantine /Applications/BloodVessel.app`.
 3. Requires macOS 15+ on Apple Silicon.
 
-DMG SHA-256: `2d87ff0e45967df21a6538176e2bbc414c86795677c89a73a1bbd7336c3176e9`.
+DMG SHA-256: `b4a0322c38518bd3d0791af8c4edb2c375c98cbcea4c84db4eaf7523bec21f0a`.
 
 ## What it scans
 
@@ -79,13 +79,19 @@ The paper's invariants that the code implements: allocated vs logical accounting
 - Design roll: `.impeccable/questions/roll.json` (seed `seed:5059c285d622ee11`).
 - Review evidence: `.impeccable/review/*.png`, captured from the built native window. Data in those captures comes from a synthetic `HOME` fixture (labeled demo data); sizes are real allocated-block measurements of that fixture.
 
+## Audit
+
+Security, performance, accessibility, and packaging audit report with remediation log: [`docs/AUDIT.md`](docs/AUDIT.md). Latest release: `v0.1.1` (hardened execution boundary, modal guards, 17 tests).
+
 ## Tests
 
-`blood test` runs 10 tests:
+`blood test` runs 17 tests:
 
 - `engine_tests.blood`: decimal byte formatting and rounding; real temp-directory scan with excluded stores, hard-link dedupe, symlink refusal, allocated bytes; allowlist path checks; staging clean; permanent Trash clean; inode-change refusal; symlink-swap refusal; selection helpers.
 - `ui_tests.blood`: honest receipt/caption copy; confirm/cancel/clean/scan state transitions, selection preservation, and post-clean Trash accounting.
 
 A scan-only benchmark entry lives in `bench.blood` (`blood build bloodvessel.bench.main -o /tmp/bv-bench`; run with `HOME=<dir> /tmp/bv-bench`).
+
+The audit added tests for Trash-root and allowlist-root symlink refusal, collision naming, missing targets, depth-cap reporting, missing-Trash creation, and modal-state guards.
 
 The native window itself was verified interactively with the `agent-desktop` accessibility tree and window screenshots: expand/collapse paths, toggle categories, Cancel and Escape in the confirmation dialog, move to Trash, permanent Trash clean, receipt display and Dismiss, and auto-rescan.

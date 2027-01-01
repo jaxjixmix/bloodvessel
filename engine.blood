@@ -134,6 +134,33 @@ pub fn is_allowed_target(home: str, c: Category, path: str) -> bool {
     false
 }
 
+priv fn real_dir(path: str) -> bool needs { std.sys.Fs } {
+    let st = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
+    st.kind is std.sys.FileKind.Dir
+}
+
+/// Execution-boundary allowlist check: same rules as [[is_allowed_target]], plus the parent
+/// root must still be a real directory (never a symlink) and a depth-0 root itself must not
+/// have become a symlink.
+priv fn allowed_root_ok(home: str, c: Category, path: str) -> bool needs { std.sys.Fs } {
+    if !is_allowed_target(home, c, path) {
+        return false
+    }
+    let roots = roots_for(c)
+    for r in roots {
+        let root_path = std.path.join(home, r.rel)
+        if r.depth == 0 {
+            if path == root_path {
+                let st = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
+                return !(st.kind is std.sys.FileKind.Symlink)
+            }
+        } else if path.len() > root_path.len() + 1 && path.starts_with(root_path) && path.byte(root_path.len()) == '/' {
+            return real_dir(root_path)
+        }
+    }
+    false
+}
+
 priv struct HostMeta {
     stat: std.sys.Stat
     blocks: i64
@@ -343,16 +370,6 @@ pub fn selected_bytes(cats: [CatData]) -> u64 {
     n
 }
 
-pub fn selected_files(cats: [CatData]) -> u64 {
-    let n: u64 = 0
-    for c in cats {
-        if c.selected {
-            n += c.files
-        }
-    }
-    n
-}
-
 pub fn selected_has_permanent(cats: [CatData]) -> bool {
     for c in cats {
         if c.selected && c.cat is Category.Trash && c.bytes > 0 {
@@ -386,12 +403,14 @@ pub fn select_all_or_none(mut cats: Vec<CatData>) {
     }
 }
 
-/// True when `name` is not already taken in Trash; appends " 2", " 3", ... on collision.
-priv fn unique_trash_dest(trash_root: str, name: str) -> str needs { std.sys.Fs } {
+/// A free Trash destination for `name`: the name itself, else " 2", " 3", ... up to 999.
+/// Answers None when all 999 candidates are taken, so a clean can fail closed instead of
+/// renaming over an existing Trash item.
+priv fn unique_trash_dest(trash_root: str, name: str) -> Option<str> needs { std.sys.Fs } {
     let base = std.path.join(trash_root, name)
     let taken = try { std.sys.Fs.exists(base)? } catch { std.sys.IoError { .. } => true }
     if !taken {
-        return base
+        return .Some(base)
     }
     let i: u64 = 2
     while i < 1000 {
@@ -400,11 +419,11 @@ priv fn unique_trash_dest(trash_root: str, name: str) -> str needs { std.sys.Fs 
         cand.push_u64(i)
         let exists = try { std.sys.Fs.exists(cand)? } catch { std.sys.IoError { .. } => true }
         if !exists {
-            return cand
+            return .Some(cand)
         }
         i += 1
     }
-    base
+    .None
 }
 
 /// Re-verifies identity at the execution boundary, then either moves to Trash (recoverable)
@@ -417,7 +436,7 @@ priv fn verify_and_clean(
     expected: Option<std.sys.FileId>,
     trash_root: str,
 ) -> bool needs { std.sys.Fs, std.os.Libc } {
-    if !is_allowed_target(home, cat, path) {
+    if !allowed_root_ok(home, cat, path) {
         return false
     }
     let cur = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
@@ -432,7 +451,10 @@ priv fn verify_and_clean(
     if cat is Category.Trash {
         return try { std.sys.Fs.remove_tree(path)?; true } catch { std.sys.IoError { .. } => false }
     }
-    let dest = unique_trash_dest(trash_root, name)
+    if !real_dir(trash_root) {
+        return false
+    }
+    let .Some(dest) = unique_trash_dest(trash_root, name) else { return false }
     try { std.sys.Fs.rename(path, dest)?; true } catch { std.sys.IoError { .. } => false }
 }
 
@@ -443,6 +465,11 @@ pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.
         return rec
     }
     let trash_root = std.path.join(home, ".Trash")
+    if !real_dir(trash_root) {
+        // Create a missing Trash with private permissions; if it is a symlink or file, this
+        // fails and staging refuses every item rather than writing through the link.
+        let _ = try { std.sys.Fs.create_dir_mode(trash_root, 0o700)?; true } catch { std.sys.IoError { .. } => false }
+    }
     for ci in 0..cats.len() {
         if !cats[ci].selected {
             continue

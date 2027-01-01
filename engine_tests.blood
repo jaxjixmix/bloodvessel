@@ -257,3 +257,136 @@ test "selection helpers count only toggled categories and never preselect Trash"
     assert !cats[2].selected
     let _ = home
 }
+
+test "executor refuses to stage through a symlinked Trash root" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-trash-link")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let outside = std.path.join(root, "outside_dir")
+        let trash = std.path.join(root, ".Trash")
+        std.sys.Fs.remove_tree(trash)?
+        std.sys.Fs.symlink(outside.clone(), trash)?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert std.sys.Fs.exists(std.path.join(root, "Library/Caches/AppA"))?
+        assert !std.sys.Fs.exists(std.path.join(outside, "AppA"))?
+    }
+}
+
+test "executor refuses when an allowlisted root was swapped for a symlink" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-root-link")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let outside = std.path.join(root, "outside_dir")
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        let moved = std.path.join(outside, "AppA")
+        std.sys.Fs.rename(app_a, moved)?
+        let caches_root = std.path.join(root, "Library/Caches")
+        std.sys.Fs.remove_tree(caches_root)?
+        std.sys.Fs.symlink(outside, caches_root)?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert std.sys.Fs.exists(moved)?
+        assert !std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
+    }
+}
+
+test "clean picks the next free Trash name and leaves existing Trash items alone" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-collision")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let first = std.path.join(root, ".Trash/AppA")
+        let second = std.path.join(root, ".Trash/AppA 2")
+        std.sys.Fs.make_dir_all(first.clone())?
+        write_filled(std.path.join(first.clone(), "keep.txt"), 11)?
+        std.sys.Fs.make_dir_all(second.clone())?
+        write_filled(std.path.join(second.clone(), "keep.txt"), 13)?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.staged_items == 1
+        assert rec.failed_items == 0
+        assert std.sys.Fs.exists(std.path.join(first, "keep.txt"))?
+        assert std.sys.Fs.exists(std.path.join(second, "keep.txt"))?
+        assert std.sys.Fs.exists(std.path.join(root, ".Trash/AppA 3/data.bin"))?
+    }
+}
+
+test "clean fails closed when a scanned target vanished" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-missing")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        std.sys.Fs.remove_tree(std.path.join(root, "Library/Caches/AppA"))?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert rec.staged_bytes == 0
+    }
+}
+
+test "scan stops at the depth cap and reports skipped instead of recursing forever" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-deep")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        let deep = std.path.join(root, "Library/Caches/Deep")
+        std.sys.Fs.make_dir_all(deep.clone())?
+        let leaf = deep.clone()
+        for i in 0..60u64 {
+            leaf = std.path.join(leaf, "d")
+            std.sys.Fs.make_dir_all(leaf.clone())?
+            let _ = i
+        }
+        write_filled(std.path.join(leaf, "too-deep.bin"), 4096)?
+        let res = scan_home(root)
+        assert res.skipped > 0
+        assert res.cats[0].bytes == 0
+        assert res.cats[0].items.len() == 0
+    }
+}
+
+test "clean creates a missing Trash directory with private permissions" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-mk-trash")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let trash = std.path.join(root, ".Trash")
+        std.sys.Fs.remove_tree(trash.clone())?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.staged_items == 1
+        assert rec.failed_items == 0
+        let st = std.sys.Fs.lstat(trash.clone())?
+        assert st.kind is std.sys.FileKind.Dir
+        assert (st.mode & 0o777u16) == 0o700u16
+        assert std.sys.Fs.exists(std.path.join(trash, "AppA"))?
+    }
+}

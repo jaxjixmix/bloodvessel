@@ -24,8 +24,8 @@ Design was recorded first in `docs/plans/2027-01-01-design.md`, `PRODUCT.md`, an
 
 - `bench.blood`: scan-only benchmark entry printing `scan_ms` and per-category totals for `$HOME`.
 - `benchmarks/README.md`: measured BloodVessel speed/RSS/size on Apple M2 + fixture docs, plus sourced comparison table against CleanMyMac, CCleaner, DaisyDisk, OnyX, AppCleaner, Lemon, built-in macOS Storage, with explicit "not measured" for competitor runtime/memory.
-- `dist/BloodVessel.app` (ad-hoc signed) + `dist/BloodVessel-0.1.0.dmg`; Info.plist bundle id `dev.bloodvessel.app`, custom icon from the vessel palette. DMG verified with `hdiutil verify`, mounted, app launched from the mounted volume, signature verified, then detached.
-- Public repo + release: `jaxjixmix/bloodvessel` (main), release `v0.1.0` with the DMG asset.
+- `dist/BloodVessel.app` (ad-hoc signed) + `dist/BloodVessel-0.1.1.dmg`; Info.plist bundle id `dev.bloodvessel.app`, custom icon from the vessel palette. DMG verified with `hdiutil verify`, mounted, app launched from the mounted volume, signature verified, then detached.
+- Public repo + release: `jaxjixmix/bloodvessel` (main), releases `v0.1.0` then `v0.1.1` after the audit hardening; DMG asset on the release page.
 
 ## Final verification commands
 
