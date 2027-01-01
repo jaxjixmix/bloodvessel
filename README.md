@@ -23,13 +23,20 @@ The window opens after the first scan completes (typically a few seconds for lar
 
 ## Install from DMG
 
-Grab `BloodVessel-0.1.1.dmg` (1.4 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.1.1.dmg`):
+Grab `BloodVessel-0.2.0.dmg` (1.47 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.2.0.dmg`):
 
 1. Open the DMG and drag `BloodVessel.app` to `Applications`.
-2. The app is **ad-hoc signed but not notarized** (no Apple Developer ID yet). On first launch, right-click `BloodVessel.app` → **Open**, or approve it in System Settings → Privacy & Security → **Open Anyway**. If macOS quarantined a downloaded copy: `xattr -dr com.apple.quarantine /Applications/BloodVessel.app`.
+2. Or with Homebrew:
+
+```sh
+brew tap jaxjixmix/tap
+brew install --cask bloodvessel
+```
+
+The app is **ad-hoc signed but not notarized** (no Apple Developer ID yet). On first launch, right-click `BloodVessel.app` → **Open**, or approve it in System Settings → Privacy & Security → **Open Anyway**. If macOS quarantined a downloaded copy: `xattr -dr com.apple.quarantine /Applications/BloodVessel.app`.
 3. Requires macOS 15+ on Apple Silicon.
 
-DMG SHA-256: `b4a0322c38518bd3d0791af8c4edb2c375c98cbcea4c84db4eaf7523bec21f0a`.
+DMG SHA-256: `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869`.
 
 ## What it scans
 
@@ -64,7 +71,7 @@ The app uses user-level permissions only: no root, no privileged helper, no TCC 
 
 ## Benchmark (BloodVessel vs other Mac cleaners)
 
-Measured on Apple M2 · 24 GiB · macOS 26.6: BloodVessel scans the real allowlisted home in **0.46 s warm / 1.92 s first run** (36,718 files, 11.58 GB candidate bytes), with a **1.43 MB DMG**, **1.9 MB app bundle**, **11.8 MB peak scan RSS**, and **82–94 MB idle window RSS**. Official downloads for comparison: CleanMyMac 261.2 MB, CCleaner 39.1 MB, DaisyDisk 8.1 MB, OnyX 7.8 MB, AppCleaner 4.1 MB. Competitor scan speed and RSS were **not measured** — running commercial cleaners behind licenses/admin helpers was out of scope for this read-only benchmark. Full tables, feature differences, prices, and caveats: [`benchmarks/README.md`](benchmarks/README.md).
+Measured on Apple M2 · 24 GiB · macOS 26.6: BloodVessel scans the real allowlisted home in **0.46 s warm / 1.92 s first run** (36,718 files, 11.58 GB candidate bytes), with a **1.47 MB DMG**, **2.0 MB app bundle**, **11.8 MB peak scan RSS**, and **82–94 MB idle window RSS**. Official downloads for comparison: CleanMyMac 261.2 MB, CCleaner 39.1 MB, DaisyDisk 8.1 MB, OnyX 7.8 MB, AppCleaner 4.1 MB. Competitor scan speed and RSS were **not measured** — running commercial cleaners behind licenses/admin helpers was out of scope for this read-only benchmark. Full tables, feature differences, prices, and caveats: [`benchmarks/README.md`](benchmarks/README.md).
 
 ## Research basis
 
@@ -83,17 +90,17 @@ The paper's invariants that the code implements: allocated vs logical accounting
 
 ## Audit
 
-Security, performance, accessibility, and packaging audit report with remediation log: [`docs/AUDIT.md`](docs/AUDIT.md). Latest release: `v0.1.1` (hardened execution boundary, modal guards, 17 tests).
+Security, performance, accessibility, and packaging audit report with remediation log: [`docs/AUDIT.md`](docs/AUDIT.md). Latest release: `v0.2.0` (non-blocking progressive scan with Cancel, receipt Restore, root FileId binding, dialog focus, reduce-motion-aware strata, 20 tests).
 
 ## Tests
 
-`blood test` runs 17 tests:
+`blood test` runs 20 tests:
 
 - `engine_tests.blood`: decimal byte formatting and rounding; real temp-directory scan with excluded stores, hard-link dedupe, symlink refusal, allocated bytes; allowlist path checks; staging clean; permanent Trash clean; inode-change refusal; symlink-swap refusal; selection helpers.
 - `ui_tests.blood`: honest receipt/caption copy; confirm/cancel/clean/scan state transitions, selection preservation, and post-clean Trash accounting.
 
 A scan-only benchmark entry lives in `bench.blood` (`blood build bloodvessel.bench.main -o /tmp/bv-bench`; run with `HOME=<dir> /tmp/bv-bench`).
 
-The audit added tests for Trash-root and allowlist-root symlink refusal, collision naming, missing targets, depth-cap reporting, missing-Trash creation, and modal-state guards.
+Tests cover Trash-root and allowlist-root symlink refusal, root-directory replacement, Trash collision naming, missing targets, depth-cap reporting, missing-Trash creation, modal-state guards, chunked scan/cancel/rescan restore, and receipt Restore conflicts/retry.
 
 The native window itself was verified interactively with the `agent-desktop` accessibility tree and window screenshots: expand/collapse paths, toggle categories, Cancel and Escape in the confirmation dialog, move to Trash, permanent Trash clean, receipt display and Dismiss, and auto-rescan.

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2027-01-01T13:31:48Z",
+  "generatedAt": "2027-01-01T22:00:57Z",
   "title": "Design System: BloodVessel",
   "extensions": {
     "colorMeta": {
@@ -445,9 +445,9 @@
     ],
     "motion": [
       {
-        "name": "no-decorative-motion",
-        "value": "opacity only when disabled (.36)",
-        "purpose": "Native checkmark and hover states are the only motion; no entrance choreography."
+        "name": "strata-settle",
+        "value": "motion.REFLOW spring \u00b7 v.spring(\"strata_i\", target, motion.REFLOW)",
+        "purpose": "Strata settle/drain on rescan and clean; MotionPref.Reduced and Instant snap to target."
       }
     ]
   },
@@ -496,15 +496,15 @@
       "name": "Receipt",
       "kind": "card",
       "refersTo": "receipt",
-      "description": "Tonal confirmation of what actually happened: staged bytes, permanent removals, and skipped entries kept distinct.",
-      "html": "<div class=\"ds-receipt\"><div class=\"ds-receipt-head\"><strong>Receipt</strong><button class=\"ds-receipt-dismiss\">Dismiss</button></div><p class=\"ds-receipt-line\">16.8 MB moved to Trash (2 entries). Empty Trash to reclaim the staged space.</p></div>",
-      "css": ".ds-receipt { background:#241015; border:1px solid #4E2A30; border-radius:10px; padding:10px 14px; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; color:#F2E8E1; } .ds-receipt-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:3px; } .ds-receipt-head strong { font-size:12.5px; font-weight:600; } .ds-receipt-line { margin:0; font-size:12px; line-height:1.35; color:rgba(242,232,225,.86); } .ds-receipt-dismiss { background:transparent; border:0; border-radius:6px; padding:0 8px; height:24px; font-size:11.5px; font-weight:500; color:rgba(242,232,225,.88); cursor:pointer; } .ds-receipt-dismiss:hover { background:rgba(242,232,225,.08); } .ds-receipt-dismiss:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+      "description": "Tonal confirmation of what actually happened: staged bytes, permanent removals, skipped entries, plus a Restore action while staged entries remain.",
+      "html": "<div class=\"ds-receipt\"><div class=\"ds-receipt-head\"><strong>Receipt</strong><span><button class=\"ds-receipt-restore\">Restore</button><button class=\"ds-receipt-dismiss\">Dismiss</button></span></div><p class=\"ds-receipt-line\">16.8 MB moved to Trash (2 entries). Empty Trash to reclaim the staged space.</p></div>",
+      "css": ".ds-receipt { background:#241015; border:1px solid #4E2A30; border-radius:10px; padding:10px 14px; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; color:#F2E8E1; } .ds-receipt-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:3px; } .ds-receipt-head strong { font-size:12.5px; font-weight:600; } .ds-receipt-line { margin:0; font-size:12px; line-height:1.35; color:rgba(242,232,225,.86); } .ds-receipt-dismiss { background:transparent; border:0; border-radius:6px; padding:0 8px; height:24px; font-size:11.5px; font-weight:500; color:rgba(242,232,225,.88); cursor:pointer; } .ds-receipt-dismiss:hover { background:rgba(242,232,225,.08); } .ds-receipt-dismiss:focus-visible { outline:2px solid #C4212E; outline-offset:2px; } .ds-receipt-head span { display:inline-flex; gap:4px; } .ds-receipt-restore { background:transparent; border:1px solid #5C353A; border-radius:6px; padding:0 8px; height:24px; font-size:11.5px; font-weight:500; color:#F2E8E1; cursor:pointer; } .ds-receipt-restore:hover { background:rgba(242,232,225,.08); } .ds-receipt-restore:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
     },
     {
       "name": "Vessel",
       "kind": "custom",
       "refersTo": "vessel",
-      "description": "The signature readout: a 158 \u00d7 384 pt ruby-glass column on the oxblood panel, bottom-aligned blood-fraction strata proportional to allocated bytes, and a graduated ivory-tint scale.",
+      "description": "The signature readout: a 158 \u00d7 384 pt ruby-glass column on the oxblood panel, bottom-aligned blood-fraction strata proportional to allocated bytes that settle/drain on a REFLOW spring (snaps under Reduce Motion), and a graduated ivory-tint scale.",
       "html": "<div class=\"ds-vessel-wrap\"><div class=\"ds-vessel\"><div class=\"ds-stratum ds-s-scarlet\" style=\"height:9%\"></div><div class=\"ds-stratum ds-s-buffy\" style=\"height:58%\"></div><div class=\"ds-stratum ds-s-plasma\" style=\"height:5%\"></div><div class=\"ds-stratum ds-s-erythrocyte\" style=\"height:28%\"></div></div><div class=\"ds-scale\"><span>59.8 MB</span><span></span><span>29.9 MB</span><span></span><span>0</span></div></div>",
       "css": ".ds-vessel-wrap { display:flex; align-items:flex-end; gap:10px; background:#2B0C11; padding:24px 26px; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; } .ds-vessel { width:158px; height:384px; box-sizing:border-box; padding:8px; border:1px solid rgba(242,232,225,.22); border-radius:14px; background:#43151C; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; } .ds-stratum { border-radius:4px; min-height:8px; opacity:.30; } .ds-s-buffy { background:#C98F9A; opacity:1; } .ds-s-plasma { background:#E0AE58; opacity:1; } .ds-s-erythrocyte { background:#D14A4A; opacity:1; } .ds-s-scarlet { background:#F04F2E; } .ds-scale { width:54px; height:368px; display:flex; flex-direction:column; justify-content:space-between; color:#D8BFBA; font-size:10.5px; font-weight:500; font-variant-numeric:tabular-nums; } .ds-scale span { border-top:1px solid rgba(242,232,225,.26); padding-top:3px; }"
     },
@@ -512,7 +512,7 @@
       "name": "Confirmation Dialog",
       "kind": "card",
       "refersTo": "button-primary",
-      "description": "440 pt dialog-wine panel over a 68% venous scrim; lists selected categories and sizes, Escape cancels, scrim blocks clicks behind.",
+      "description": "440 pt dialog-wine panel over a 68% venous scrim; Cancel takes initial focus, Tab cycles Cancel \u2194 confirm, Escape cancels, scrim blocks clicks behind.",
       "html": "<div class=\"ds-dialog-scrim\"><div class=\"ds-dialog\"><h2>Move 54.5 MB to Trash?</h2><p>Selected entries move to ~/.Trash. They stay recoverable until you empty Trash.</p><ul><li><i style=\"background:#D14A4A\"></i>User caches<b>16.8 MB</b></li><li><i style=\"background:#E0AE58\"></i>Logs &amp; reports<b>3.1 MB</b></li><li><i style=\"background:#C98F9A\"></i>Developer caches<b>34.6 MB</b></li></ul><div class=\"ds-dialog-actions\"><button class=\"ds-dialog-cancel\">Cancel</button><button class=\"ds-dialog-confirm\">Move to Trash</button></div></div></div>",
       "css": ".ds-dialog-scrim { background:rgba(6,2,3,.68); padding:40px; display:flex; justify-content:center; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; } .ds-dialog { width:440px; box-sizing:border-box; background:#261117; border:1px solid #5C353A; border-radius:14px; padding:22px; box-shadow:0 14px 32px rgba(0,0,0,.5); color:#F2E8E1; } .ds-dialog h2 { margin:0 0 12px; font-size:18px; font-weight:600; } .ds-dialog p { margin:0 0 12px; font-size:13px; line-height:1.35; color:#C2A6A0; } .ds-dialog ul { list-style:none; margin:0 0 16px; padding:0; display:grid; gap:6px; } .ds-dialog li { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; } .ds-dialog li i { width:8px; height:8px; border-radius:4px; display:inline-block; } .ds-dialog li b { margin-left:auto; font-weight:500; font-variant-numeric:tabular-nums; } .ds-dialog-actions { display:flex; justify-content:flex-end; gap:10px; } .ds-dialog-cancel { font:500 13px inherit; background:transparent; color:#F2E8E1; border:1px solid #5C353A; border-radius:9px; height:40px; padding:0 15px; cursor:pointer; } .ds-dialog-cancel:hover { background:rgba(242,232,225,.08); } .ds-dialog-confirm { font:600 13px inherit; background:#F2E8E1; color:#1A0A0D; border:0; border-radius:9px; height:40px; padding:0 17px; cursor:pointer; } .ds-dialog-confirm:hover { background:#FBF5F0; } .ds-dialog-cancel:focus-visible, .ds-dialog-confirm:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
     }

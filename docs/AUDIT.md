@@ -1,10 +1,16 @@
-# BloodVessel 0.1.1 — full audit (security, performance, UX, packaging)
+# BloodVessel — full audit (security, performance, UX, packaging), through 0.2.0
 
 Date: 2027-01-02. Scope: the whole repo (`engine.blood`, `ui.blood`, `main.blood`, `bench.blood`, tests, package lock, docs, app bundle, DMG, public repo/release). Load assumed: one user on one Mac, up to a few hundred thousand cache files, single window, no concurrent writers except normal app/daemon activity. Everything below was read and exercised; commercial cleaners were **not** installed or run (see "Not checked").
 
+## 0.2.0 update (2027-01-02, premium loop)
+
+Since the 0.1.1 audit: the window now opens before any disk I/O and scans categories one at a time via `Msg.ScanStep` with a kickoff timer and a Cancel action between categories; Rescan preserves selection/expansion intent and a cancelled Rescan restores the previous complete results; an initial Cancel leaves an honest "Not scanned — Rescan to finish" state. Staged entries are tracked (`StagedEntry`) and the receipt can **Restore** them from Trash while the original path is free and leaf/root identities match; conflicts fail closed and remain retryable. Every item now stores its allowlist root `FileId` captured at scan and the executor re-verifies it (new test covers a different real root directory with the same leaf inode). The confirmation dialog auto-focuses Cancel, strata animate with `v.spring` under `MotionPref.Reduced` (macOS Reduce Motion read at startup), and the 780×580 minimum-size layout is re-verified.
+- Findings #1–#5 remain fixed; #6 is now largely addressed (initial frame never waits, Rescan is progressive and cancellable; one category scan still runs synchronously, so a very large category can pause briefly, and there is still no per-file progress or watchdog); #8 root-identity part is closed, while the lstat→rename micro-window and in-place modification/clone/snapshot limits remain; #10 distribution still ad-hoc only (notarization blocked); #11 UI remains screenshot/agent-verified with 20 automated tests (restore, chunked scan, root swap, modal, collision, depth cap, Trash creation added).
+- 0.2.0 release artifact: `BloodVessel-0.2.0.dmg`, 1,472,485 bytes, SHA-256 `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869`; Homebrew tap `jaxjixmix/homebrew-tap` cask audited (`brew audit --cask --strict` exit 0) and fetched with checksum verification.
+
 ## Verdict
 
-**Fixed in 0.1.1:** all five "Must fix" findings below (root symlink traversal, Trash-root symlink staging, collision-exhaustion overwrite path, modal-state bypass, unused helper) plus a fresh-account `.Trash` creation gap. 17 automated tests pass, `blood check` and `blood lint` are clean, DMG signature/verify/mount/launch smoke test passed, release asset replaced at v0.1.1.
+**Fixed in 0.1.1 and extended in 0.2.0:** all five "Must fix" findings below (root symlink traversal, Trash-root symlink staging, collision-exhaustion overwrite path, modal-state bypass, unused helper), plus fresh-account `.Trash` creation, chunked scan/Cancel, root FileId binding, receipt Restore, dialog auto-focus, and reduce-motion-aware strata. **20 automated tests pass**, `blood check` and `blood lint` are clean, DMG signature/verify/mount/launch smoke test passed at v0.2.0. See "0.2.0 update" above for what changed since 0.1.1.
 
 **Still true (documented limits):** scan is synchronous and single-threaded; app is ad-hoc signed and not notarized; APFS clone overlap and in-place content edits remain unobservable; competitor runtime/RSS numbers are not measured.
 
@@ -85,8 +91,8 @@ Date: 2027-01-02. Scope: the whole repo (`engine.blood`, `ui.blood`, `main.blood
 | Fixture A (10 files, 59.8 MB) | 0–1 ms scan; ~8.7 MB peak RSS (CLI) |
 | Fixture B (2,100 × 1 KiB) | 5–8 ms scan; ~9.1 MB peak RSS (CLI) |
 | Real-home peak scan RSS | 11.8–11.9 MB (CLI); GUI idle RSS 82–94 MB |
-| Release binary / app / DMG | 1,796,976 B / 1.9 MB on disk / 1,427,312 B |
-| Tests / lint | 17 passed; 0 lint findings; `blood check` ok |
+| Release binary / app / DMG (0.2.0) | 1,881,184 B / 2.0 MB on disk / 1,472,485 B |
+| Tests / lint | 20 passed; 0 lint findings; `blood check` ok |
 | `blood profile` | Not run: tool refused due to package provenance receipt error after `pkg fetch` (`abi` receipt missing/invalid). Timings/RSS measured with `/usr/bin/time -l` instead. |
 
 ## Security checks
@@ -96,7 +102,7 @@ Date: 2027-01-02. Scope: the whole repo (`engine.blood`, `ui.blood`, `main.blood
 - **Secrets:** repo scan for private keys/tokens/passwords found none; `.impeccable/review` images use the synthetic `HOME` fixture; benchmark contains only aggregate sizes.
 - **Supply chain:** 11 Blood packages pinned in `package.lock` (commit + blake3 hash); `blood pkg fetch` verified them. `allow_ffi` only on `ui`/`ui.app`; callback allowance limited to `blood_ui_live_relayout_cb`.
 - **Filesystem safety:** allowlist + symlink refusal + `(dev, ino)` re-check + real-root check + fail-closed Trash collision + separate permanent-Trash warning. Tests: 17 (engine + UI state), including symlinked Trash root, symlinked allowlist root, inode swap, symlink swap, missing target, collision, depth cap, modal guards.
-- **Release artifact:** DMG verified (`hdiutil verify`), mounted read-only, app launched from the mounted volume, ad-hoc signature verified, detached; SHA-256 `b4a0322c38518bd3d0791af8c4edb2c375c98cbcea4c84db4eaf7523bec21f0a`.
+- **Release artifact (0.2.0):** `BloodVessel-0.2.0.dmg`, 1,472,485 bytes, SHA-256 `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869`; DMG verified (`hdiutil verify`), mounted read-only, app launched from the mounted volume, ad-hoc signature verified, detached; Homebrew tap cask audited/fetched.
 
 ## Accessibility & UX checks
 

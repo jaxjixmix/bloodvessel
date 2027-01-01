@@ -1,6 +1,6 @@
 # Benchmarks and comparison
 
-Measured on **Apple M2 · 24 GiB RAM · macOS 26.6 (build 25G72) · Blood 0.0.30**, 2027-01-02, with BloodVessel 0.1.1 (0.1.0 scan numbers; scan code unchanged in 0.1.1; binary/DMG sizes refreshed). Vendor prices and documented features come from official pages checked 2026-12-22 to 2026-12-24 in the DiskBee survey (DOI [10.5281/zenodo.25592432](https://doi.org/10.5281/zenodo.25592432)); download sizes were measured from the official URLs listed in the Homebrew cask API on 2027-01-02. This is not a same-machine head-to-head runtime benchmark — see "What was not measured".
+Measured on **Apple M2 · 24 GiB RAM · macOS 26.6 (build 25G72) · Blood 0.0.30**, 2027-01-02, with BloodVessel 0.2.0 (scan engine code unchanged since 0.1.0; UI scan is now progressive category-by-category; binary/DMG sizes refreshed). Vendor prices and documented features come from official pages checked 2026-12-22 to 2026-12-24 in the DiskBee survey (DOI [10.5281/zenodo.25592432](https://doi.org/10.5281/zenodo.25592432)); download sizes were measured from the official URLs listed in the Homebrew cask API on 2027-01-02. This is not a same-machine head-to-head runtime benchmark — see "What was not measured".
 
 ## BloodVessel measured results
 
@@ -39,10 +39,10 @@ The GUI number is resident memory of the whole native window process (GPU surfac
 | Artifact | Size |
 |---|---:|
 | Scan-only benchmark binary (`/tmp/bv-bench`, arm64) | 0.33 MB |
-| Main release binary (arm64) | 1.80 MB (1,796,976 bytes) |
-| `BloodVessel.app` bundle on disk (binary + icon + Info.plist) | 1.9 MB (1,924 KiB) |
-| `BloodVessel-0.1.1.dmg` (compressed, includes Applications link) | **1.43 MB (1,427,312 bytes)** |
-| DMG SHA-256 | `b4a0322c38518bd3d0791af8c4edb2c375c98cbcea4c84db4eaf7523bec21f0a` |
+| Main release binary (arm64) | 1.88 MB (1,881,184 bytes) |
+| `BloodVessel.app` bundle on disk (binary + icon + Info.plist) | 2.0 MB (2,008 KiB) |
+| `BloodVessel-0.2.0.dmg` (compressed, includes Applications link) | **1.47 MB (1,472,485 bytes)** |
+| DMG SHA-256 | `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869` |
 
 ## Comparison with other Mac cleaners
 
@@ -50,7 +50,7 @@ The GUI number is resident memory of the whole native window process (GPU surfac
 
 | Tool | Cost model (source: DiskBee survey, checked 2026-12-22…24) | Official download | Scope documented on vendor pages | Safety/accounting notes | Measured scan speed | Measured RSS |
 |---|---|---:|---|---|---|---|
-| **BloodVessel 0.1.1** | Free (MIT, this repo) | **1.43 MB DMG** | Safe essentials: user caches, logs, five dev caches, Trash | Allocated blocks via `st_blocks×512`; hard-link dedupe; no symlink follow; `(dev,ino)` re-check + allowlist at execution; Trash staging except permanent Trash; no freed-space claim | 0.46–1.92 s real home; 5–8 ms / 2,100 files | 11.8 MB CLI peak; 82–94 MB GUI idle |
+| **BloodVessel 0.2.0** | Free (MIT, this repo) | **1.47 MB DMG** | Safe essentials: user caches, logs, five dev caches, Trash | Allocated blocks via `st_blocks×512`; hard-link dedupe; no symlink follow; `(dev,ino)` re-check + allowlist at execution; Trash staging except permanent Trash; no freed-space claim | 0.46–1.92 s real home; 5–8 ms / 2,100 files; progressive UI scan | 11.8 MB CLI peak; 82–94 MB GUI idle |
 | **CleanMyMac** | Subscription or one-time; product page advertised from US$3.33/month | 261.2 MB zip | Junk cleaning, malware removal, performance, duplicates/similar photos, large items, app uninstall | Xcode Junk groups, caches/logs; module caches & archives unselected by default; vendor rules; no public allocated-block accounting claim in sources reviewed | Not measured | Not measured |
 | **CCleaner for Mac** | Free tier; Professional / Professional Plus paid tiers (US egress displayed US$44.95 on 2026-12-24; billing period not labelled) | 39.1 MB DMG | Cleaning, duplicates, uninstall, startup; browser cleaning + automatic Trash emptying reserved to paid tiers | Not documented in survey as staged/identity-checked deletion | Not measured | Not measured |
 | **DaisyDisk** | US$9.99 lifetime, up to 5 personal Macs | 8.1 MB zip | Interactive disk map, purgeable space, system snapshots | Explicitly permanent deletion ("You decide", no automatic deletion) | Not measured | Not measured |

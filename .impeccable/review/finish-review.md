@@ -30,3 +30,9 @@ Open limitations (documented in README/research notes, not defects against the b
 
 ## keep
 The vessel readout, the honest "moved vs permanently removed" copy, the drawn-mark vs danger rule (arterial selection vs scarlet/deep-arterial Trash), ivory safe-primary lead, and the compact row hierarchy.
+
+
+## 0.2.0 addendum (2027-01-02)
+- Captures refreshed at 840×620 and min size 780×580 (`min-780x580.png`) from the signed 0.2.0 app against synthetic HOME: desktop, expanded, dialog (Cancel focus ring visible), receipt (with Restore), permanent dialog, Trash receipt.
+- New states reviewed: chunked scanning/Cancel (state/unit tested; Cancel placeholder verified in AX tree), Restore success note in receipt, focused Cancel on dialog open, reduce-motion-aware strata spring (code path; OS toggle not changed).
+- No new visual craft issues. Disposition stays **ship** for the 0.2.0 surface; competitors remain unmeasured; notarization remains blocked.
