@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BloodVessel — the honest Mac storage cleaner</title>
+  <meta name="description" content="A tiny, native Mac storage cleaner written in Blood. Allocated-block accounting, an auditable allowlist, recoverable Trash staging, and a receipt that never calls moved bytes freed.">
+  <meta name="theme-color" content="#14090B">
+  <meta property="og:title" content="BloodVessel — the honest Mac storage cleaner">
+  <meta property="og:description" content="Allocated-block accounting, an auditable allowlist, recoverable Trash staging, and a receipt that never lies.">
+  <meta property="og:image" content="https://jaxjixmix.github.io/bloodvessel/assets/desktop.png">
+  <link rel="icon" href="assets/icon.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="BloodVessel home">
+      <img src="assets/icon.png" width="28" height="28" alt="">
+      <span>BloodVessel</span>
+    </a>
+    <nav aria-label="Primary">
+      <a href="#why">Why</a>
+      <a href="#safety">Safety</a>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#install">Install</a>
+      <a class="nav-gh" href="https://github.com/jaxjixmix/bloodvessel">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <h1>The Mac cleaner that <span class="truth">tells the truth.</span></h1>
+        <p class="lede">BloodVessel is a native Mac storage cleaner written in Blood. It measures what is actually on disk, moves only allowlisted caches to the Trash, and never pretends moved bytes are freed space.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/jaxjixmix/bloodvessel/releases/latest">Download for Mac</a>
+          <a class="btn btn-ghost" href="https://github.com/jaxjixmix/bloodvessel">Read the source</a>
+        </div>
+        <p class="fine">v0.1.1 · 1.4 MB DMG · macOS 15+ Apple Silicon · MIT</p>
+      </div>
+      <figure class="hero-shot">
+        <img src="assets/desktop.png" width="1680" height="1240" alt="BloodVessel main window: an oxblood settling column of blood-fraction strata beside a dark inspector listing User caches, Logs &amp; reports, Developer caches, and Trash.">
+      </figure>
+    </section>
+
+    <section class="stats" aria-label="Measured numbers">
+      <div><span class="figure">0.46 s</span><span class="label">warm scan · 36,718 files</span></div>
+      <div><span class="figure">11.8 MB</span><span class="label">peak scan memory</span></div>
+      <div><span class="figure">1.4 MB</span><span class="label">DMG · 1.8 MB binary</span></div>
+      <div><span class="figure">0</span><span class="label">network calls · telemetry</span></div>
+    </section>
+
+    <section class="statement" id="why">
+      <h2>It counts blocks,<br>not vibes.</h2>
+      <div class="statement-body">
+        <p>Most cleaners sum logical file sizes and call it a day. BloodVessel reads allocated blocks (<code>st_blocks × 512</code>), counts hard-linked files once, refuses symbolic links, and re-checks every target’s identity and allowlist at the moment it acts.</p>
+        <p>Staged caches go to the Trash and stay recoverable. Only the Trash itself is permanent — and it gets its own scarlet warning, its own confirmation, and its own receipt. The copy never says “freed” for bytes that are still sitting in Trash.</p>
+      </div>
+    </section>
+
+    <section class="split" id="safety">
+      <div class="split-copy">
+        <h2>An allowlist you can read in one screen.</h2>
+        <p>No system folders, no Documents, no browser profiles, no Xcode Archives. User caches, logs, five developer caches, and Trash — each one a line of source you can audit.</p>
+        <ul class="allowlist">
+          <li><i class="dot erythrocyte"></i><div><b>User caches</b><span>~/Library/Caches · excluding Apple, browser, Homebrew &amp; pip</span></div></li>
+          <li><i class="dot plasma"></i><div><b>Logs &amp; reports</b><span>~/Library/Logs · logs and diagnostic reports</span></div></li>
+          <li><i class="dot buffy"></i><div><b>Developer caches</b><span>Xcode DerivedData · CoreSimulator · Homebrew · npm · pip</span></div></li>
+          <li><i class="dot scarlet"></i><div><b>Trash</b><span>~/.Trash · the only permanent action; Full Disk Access needed to inspect</span></div></li>
+        </ul>
+        <a class="text-link" href="https://github.com/jaxjixmix/bloodvessel/blob/main/engine.blood">Read <code>roots_for()</code> in engine.blood →</a>
+      </div>
+      <figure class="split-shot">
+        <img src="assets/expanded.png" width="1680" height="1240" alt="BloodVessel with User caches expanded to show Atlas and Bloom entries and their sizes." loading="lazy">
+      </figure>
+    </section>
+
+    <section class="split reverse" id="receipt">
+      <div class="split-copy">
+        <h2>A receipt, not a victory lap.</h2>
+        <p>After every clean, BloodVessel reports what happened in plain language: bytes moved to Trash, entries permanently removed from Trash, and entries skipped because they changed on disk or could not be moved.</p>
+        <p>Moving a file to the Trash does not free its blocks. The receipt says so. Emptying Trash — the only permanent step — is always a separate, scarlet warning.</p>
+        <a class="text-link" href="https://github.com/jaxjixmix/bloodvessel/blob/main/docs/research/macos-reclamation.md">Read the research behind it →</a>
+      </div>
+      <figure class="split-shot">
+        <img src="assets/receipt.png" width="1680" height="1240" alt="BloodVessel receipt reading: 16.8 MB moved to Trash (2 entries). Empty Trash to reclaim the staged space." loading="lazy">
+      </figure>
+    </section>
+
+    <section class="split" id="dialog">
+      <div class="split-copy">
+        <h2>One confirmation between you and the Trash.</h2>
+        <p>Nothing is deleted before you press Review. The dialog lists every selected category with its size, blocks clicks behind it, ignores shortcuts while open, and closes on Escape or Cancel.</p>
+        <p>When Trash is selected, the safe ivory action becomes deep arterial red and the copy changes to a permanent warning.</p>
+      </div>
+      <figure class="split-shot">
+        <img src="assets/dialog.png" width="1680" height="1240" alt="BloodVessel confirmation dialog asking to move 54.5 MB to Trash, with Cancel and Move to Trash buttons." loading="lazy">
+      </figure>
+    </section>
+
+    <section class="benchmark" id="benchmark">
+      <div class="bench-head">
+        <h2>Small enough to read.<br>Fast enough to forget.</h2>
+        <p>Measured on Apple M2 · 24 GiB RAM · macOS 26.6. Full methodology, vendor sources, and caveats live in <a href="https://github.com/jaxjixmix/bloodvessel/blob/main/benchmarks/README.md">benchmarks/README.md</a>.</p>
+      </div>
+      <div class="bench-grid">
+        <div class="bench-card">
+          <h3>Scan &amp; footprint</h3>
+          <dl>
+            <div><dt>Real home allowlist</dt><dd>36,718 files · 11.58 GB candidate</dd></div>
+            <div><dt>Scan time</dt><dd>0.46 s warm · 1.92 s first run</dd></div>
+            <div><dt>Scan-only peak RSS</dt><dd>11.8 MB</dd></div>
+            <div><dt>Window idle RSS</dt><dd>82–94 MB</dd></div>
+            <div><dt>Release DMG</dt><dd>1.43 MB · app bundle 1.9 MB</dd></div>
+          </dl>
+        </div>
+        <div class="bench-card">
+          <h3>Official download size</h3>
+          <ul class="bars">
+            <li><span class="bar-name">BloodVessel</span><span class="bar-track"><span class="bar bar-ours" style="width:1%"></span></span><span class="bar-val">1.4 MB</span></li>
+            <li><span class="bar-name">AppCleaner</span><span class="bar-track"><span class="bar" style="width:2%"></span></span><span class="bar-val">4.1 MB</span></li>
+            <li><span class="bar-name">OnyX</span><span class="bar-track"><span class="bar" style="width:3%"></span></span><span class="bar-val">7.8 MB</span></li>
+            <li><span class="bar-name">DaisyDisk</span><span class="bar-track"><span class="bar" style="width:3%"></span></span><span class="bar-val">8.1 MB</span></li>
+            <li><span class="bar-name">CCleaner</span><span class="bar-track"><span class="bar" style="width:15%"></span></span><span class="bar-val">39.1 MB</span></li>
+            <li><span class="bar-name">CleanMyMac</span><span class="bar-track"><span class="bar" style="width:100%"></span></span><span class="bar-val">261.2 MB</span></li>
+          </ul>
+          <p class="fine">Compressed official downloads retrieved 2027-01-02. Competitor scan speed and memory were not measured; prices and documented features come from the DiskBee survey (DOI 10.5281/zenodo.25592432, vendor pages checked 2026-12-22…24). “Not listed” is not proof of absence.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <h2>Install in one drag.</h2>
+      <div class="install-grid">
+        <ol class="steps">
+          <li><span>1</span><div>Download <code>BloodVessel-0.1.1.dmg</code> from <a href="https://github.com/jaxjixmix/bloodvessel/releases/latest">Releases</a> and open it.</div></li>
+          <li><span>2</span><div>Drag <strong>BloodVessel</strong> into Applications.</div></li>
+          <li><span>3</span><div>First launch: right-click → <strong>Open</strong>. The app is ad-hoc signed, not notarized yet; approve it once in System Settings → Privacy &amp; Security.</div></li>
+        </ol>
+        <pre aria-label="Build from source"><code><span class="cmd">git clone</span> https://github.com/jaxjixmix/bloodvessel.git
+<span class="cmd">cd</span> bloodvessel
+<span class="cmd">export</span> PATH="$HOME/.blood/bin:$PATH"   <span class="cmt"># Blood 0.0.30</span>
+<span class="cmd">blood</span> build bloodvessel.main -o bloodvessel
+<span class="cmd">./bloodvessel</span></code></pre>
+      </div>
+      <div class="cta-row center">
+        <a class="btn btn-primary" href="https://github.com/jaxjixmix/bloodvessel/releases/latest">Download BloodVessel</a>
+        <a class="btn btn-ghost" href="https://github.com/jaxjixmix/bloodvessel/releases">All releases</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-brand"><img src="assets/icon.png" width="22" height="22" alt=""><span>BloodVessel</span></div>
+    <p>MIT licensed. Built in <a href="https://blood-lang.org">Blood</a>. Research basis: <a href="https://doi.org/10.5281/zenodo.25592432">Reclaiming Storage on macOS</a> (DiskBee Engineering Team, 2026).</p>
+    <nav aria-label="Footer">
+      <a href="https://github.com/jaxjixmix/bloodvessel">GitHub</a>
+      <a href="https://github.com/jaxjixmix/bloodvessel/releases">Releases</a>
+      <a href="https://github.com/jaxjixmix/bloodvessel/blob/main/docs/AUDIT.md">Audit</a>
+      <a href="https://github.com/jaxjixmix/bloodvessel/blob/main/benchmarks/README.md">Benchmarks</a>
+    </nav>
+  </footer>
+</body>
+</html>
