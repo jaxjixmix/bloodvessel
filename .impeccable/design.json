@@ -1,0 +1,573 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T13:31:48Z",
+  "title": "Design System: BloodVessel",
+  "extensions": {
+    "colorMeta": {
+      "venous-ground": {
+        "role": "neutral",
+        "displayName": "Venous Ground",
+        "canonical": "#14090B",
+        "tonalRamp": [
+          "#2a1317",
+          "#4d232b",
+          "#71333e",
+          "#944251",
+          "#b65d6d",
+          "#c98793",
+          "#dcb2b9",
+          "#efe6e8"
+        ]
+      },
+      "oxblood-panel": {
+        "role": "primary",
+        "displayName": "Oxblood Panel",
+        "canonical": "#2B0C11",
+        "tonalRamp": [
+          "#300d13",
+          "#581823",
+          "#802432",
+          "#a72f42",
+          "#cc485d",
+          "#d97787",
+          "#e7a7b1",
+          "#f1e4e6"
+        ]
+      },
+      "ruby-glass": {
+        "role": "primary",
+        "displayName": "Ruby Glass",
+        "canonical": "#43151C",
+        "tonalRamp": [
+          "#2f0f13",
+          "#551b24",
+          "#7c2734",
+          "#a33344",
+          "#c74c5f",
+          "#d67b89",
+          "#e4aab3",
+          "#f0e5e7"
+        ]
+      },
+      "ivory": {
+        "role": "neutral",
+        "displayName": "Ivory",
+        "canonical": "#F2E8E1",
+        "tonalRamp": [
+          "#2b1c13",
+          "#4e3422",
+          "#724c31",
+          "#956441",
+          "#b8825b",
+          "#cba286",
+          "#ddc3b1",
+          "#efeae6"
+        ]
+      },
+      "ivory-bright": {
+        "role": "neutral",
+        "displayName": "Ivory Bright",
+        "canonical": "#FBF5F0",
+        "tonalRamp": [
+          "#301d0d",
+          "#593518",
+          "#814d22",
+          "#a9652d",
+          "#ce8446",
+          "#daa476",
+          "#e7c4a6",
+          "#f1eae4"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink Dark",
+        "canonical": "#1A0A0D",
+        "tonalRamp": [
+          "#2c1116",
+          "#511f29",
+          "#762d3b",
+          "#9b3b4d",
+          "#be5669",
+          "#cf8290",
+          "#e0aeb7",
+          "#f0e6e7"
+        ]
+      },
+      "dusty-rose": {
+        "role": "neutral",
+        "displayName": "Dusty Rose",
+        "canonical": "#C2A6A0",
+        "tonalRamp": [
+          "#251a18",
+          "#44302c",
+          "#634640",
+          "#825c54",
+          "#a37970",
+          "#bb9c95",
+          "#d3bfbb",
+          "#ede9e8"
+        ]
+      },
+      "panel-text": {
+        "role": "neutral",
+        "displayName": "Panel Text",
+        "canonical": "#E3CBC5",
+        "tonalRamp": [
+          "#291814",
+          "#4c2c25",
+          "#6e4135",
+          "#905546",
+          "#b37161",
+          "#c7968a",
+          "#dabbb3",
+          "#efe8e7"
+        ]
+      },
+      "tick-text": {
+        "role": "neutral",
+        "displayName": "Tick Text",
+        "canonical": "#D8BFBA",
+        "tonalRamp": [
+          "#271916",
+          "#482e29",
+          "#68423b",
+          "#89574d",
+          "#aa7469",
+          "#c09890",
+          "#d6bdb7",
+          "#eee9e7"
+        ]
+      },
+      "hairline-wine": {
+        "role": "neutral",
+        "displayName": "Hairline Wine",
+        "canonical": "#42282D",
+        "tonalRamp": [
+          "#26171a",
+          "#462a30",
+          "#663e45",
+          "#85515b",
+          "#a66d78",
+          "#be939b",
+          "#d5b9be",
+          "#ede8e9"
+        ]
+      },
+      "edge-wine": {
+        "role": "neutral",
+        "displayName": "Edge Wine",
+        "canonical": "#5C353A",
+        "tonalRamp": [
+          "#271618",
+          "#47292d",
+          "#683c41",
+          "#884e56",
+          "#a96a72",
+          "#c09197",
+          "#d6b8bc",
+          "#eee8e8"
+        ]
+      },
+      "bar-wine": {
+        "role": "neutral",
+        "displayName": "Action Bar Wine",
+        "canonical": "#1D0C10",
+        "tonalRamp": [
+          "#2b1218",
+          "#4f212c",
+          "#733040",
+          "#983f54",
+          "#ba5970",
+          "#cc8495",
+          "#deb0bb",
+          "#efe6e8"
+        ]
+      },
+      "pill-wine": {
+        "role": "neutral",
+        "displayName": "Pill Wine",
+        "canonical": "#211014",
+        "tonalRamp": [
+          "#291419",
+          "#4c252e",
+          "#6e3543",
+          "#904657",
+          "#b26174",
+          "#c68a98",
+          "#dab3bd",
+          "#eee7e9"
+        ]
+      },
+      "receipt-wine": {
+        "role": "neutral",
+        "displayName": "Receipt Wine",
+        "canonical": "#241015",
+        "tonalRamp": [
+          "#2a1319",
+          "#4e232d",
+          "#713242",
+          "#944257",
+          "#b75d73",
+          "#ca8798",
+          "#dcb1bc",
+          "#efe6e8"
+        ]
+      },
+      "receipt-rule": {
+        "role": "neutral",
+        "displayName": "Receipt Rule",
+        "canonical": "#4E2A30",
+        "tonalRamp": [
+          "#281518",
+          "#49272d",
+          "#6a3941",
+          "#8b4b56",
+          "#ad6772",
+          "#c28e97",
+          "#d8b6bc",
+          "#eee7e8"
+        ]
+      },
+      "dialog-wine": {
+        "role": "neutral",
+        "displayName": "Dialog Wine",
+        "canonical": "#261117",
+        "tonalRamp": [
+          "#2a131a",
+          "#4e232f",
+          "#713244",
+          "#94425a",
+          "#b65d77",
+          "#c9879a",
+          "#dcb1be",
+          "#efe6e9"
+        ]
+      },
+      "arterial": {
+        "role": "primary",
+        "displayName": "Arterial",
+        "canonical": "#C4212E",
+        "tonalRamp": [
+          "#34090c",
+          "#601017",
+          "#8c1821",
+          "#b71f2b",
+          "#dd3644",
+          "#e66b74",
+          "#ef9fa5",
+          "#f3e3e4"
+        ]
+      },
+      "arterial-hover": {
+        "role": "primary",
+        "displayName": "Arterial Hover",
+        "canonical": "#D32F3C",
+        "tonalRamp": [
+          "#330b0e",
+          "#5d1419",
+          "#871c25",
+          "#b12530",
+          "#d63d49",
+          "#e17079",
+          "#eba2a8",
+          "#f2e3e4"
+        ]
+      },
+      "arterial-pressed": {
+        "role": "primary",
+        "displayName": "Arterial Pressed",
+        "canonical": "#96151F",
+        "tonalRamp": [
+          "#36080b",
+          "#620e14",
+          "#8f141e",
+          "#bc1a27",
+          "#e2313f",
+          "#ea6771",
+          "#f19da3",
+          "#f3e2e3"
+        ]
+      },
+      "danger-fill": {
+        "role": "danger",
+        "displayName": "Danger Fill",
+        "canonical": "#C52C1C",
+        "tonalRamp": [
+          "#360c08",
+          "#62160e",
+          "#8f2014",
+          "#bc2a1b",
+          "#e24232",
+          "#e97467",
+          "#f1a59d",
+          "#f3e4e2"
+        ]
+      },
+      "danger-hover": {
+        "role": "danger",
+        "displayName": "Danger Hover",
+        "canonical": "#B72718",
+        "tonalRamp": [
+          "#360c07",
+          "#63150d",
+          "#901f13",
+          "#bd2819",
+          "#e44130",
+          "#eb7266",
+          "#f2a49c",
+          "#f3e4e2"
+        ]
+      },
+      "danger-pressed": {
+        "role": "danger",
+        "displayName": "Danger Pressed",
+        "canonical": "#961D11",
+        "tonalRamp": [
+          "#370b06",
+          "#65130b",
+          "#931c11",
+          "#c02516",
+          "#e73d2c",
+          "#ed7063",
+          "#f4a29a",
+          "#f4e3e2"
+        ]
+      },
+      "danger-text": {
+        "role": "danger",
+        "displayName": "Danger Text",
+        "canonical": "#FF9380",
+        "tonalRamp": [
+          "#3d0900",
+          "#701100",
+          "#a31800",
+          "#d62000",
+          "#ff3714",
+          "#ff6c52",
+          "#ffa08f",
+          "#f6e3df"
+        ]
+      },
+      "erythrocyte": {
+        "role": "data",
+        "displayName": "Erythrocyte",
+        "canonical": "#D14A4A",
+        "tonalRamp": [
+          "#310c0c",
+          "#591717",
+          "#822121",
+          "#ab2b2b",
+          "#cf4444",
+          "#dc7575",
+          "#e8a6a6",
+          "#f1e4e4"
+        ]
+      },
+      "plasma": {
+        "role": "data",
+        "displayName": "Plasma",
+        "canonical": "#E0AE58",
+        "tonalRamp": [
+          "#34240a",
+          "#5f4212",
+          "#8a601a",
+          "#b57f22",
+          "#da9f39",
+          "#e4b86d",
+          "#edd1a0",
+          "#f2ede3"
+        ]
+      },
+      "buffy": {
+        "role": "data",
+        "displayName": "Buffy Coat",
+        "canonical": "#C98F9A",
+        "tonalRamp": [
+          "#291418",
+          "#4c242c",
+          "#6e3540",
+          "#914654",
+          "#b36170",
+          "#c78a95",
+          "#dbb3bb",
+          "#efe7e8"
+        ]
+      },
+      "scarlet": {
+        "role": "danger",
+        "displayName": "Arterial Scarlet",
+        "canonical": "#F04F2E",
+        "tonalRamp": [
+          "#390d04",
+          "#691808",
+          "#98230b",
+          "#c82e0e",
+          "#ef4724",
+          "#f3775d",
+          "#f7a796",
+          "#f4e4e1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display total",
+        "purpose": "Single 44 pt semibold tabular numeral line for the reclaimable total."
+      },
+      "title": {
+        "displayName": "Wordmark",
+        "purpose": "BloodVessel wordmark only."
+      },
+      "row-title": {
+        "displayName": "Row Title",
+        "purpose": "Category names in the inspector."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Dialog copy and receipt summary."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Category path/file captions in dusty rose."
+      },
+      "note": {
+        "displayName": "Vessel Note",
+        "purpose": "Allocation-method notes on the oxblood panel."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dialog-elevation",
+        "value": "0 14px 32px rgba(0,0,0,.5)",
+        "purpose": "Confirmation dialog only; everything else is flat."
+      }
+    ],
+    "motion": [
+      {
+        "name": "no-decorative-motion",
+        "value": "opacity only when disabled (.36)",
+        "purpose": "Native checkmark and hover states are the only motion; no entrance choreography."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Safe primary action: ivory fill with ink-dark label, 40 pt tall. Always the brighter action on the dark ground.",
+      "html": "<button class=\"ds-btn-primary\">Review &amp; clean</button>",
+      "css": ".ds-btn-primary { font: 600 13px -apple-system, BlinkMacSystemFont, \"SF Pro\", sans-serif; background:#F2E8E1; color:#1A0A0D; border:0; border-radius:9px; height:40px; padding:0 17px; cursor:pointer; transition:background .12s ease; } .ds-btn-primary:hover { background:#FBF5F0; } .ds-btn-primary:active { background:#D8CCC4; } .ds-btn-primary:focus-visible { outline:2px solid #C4212E; outline-offset:2px; } .ds-btn-primary:disabled { opacity:.36; cursor:default; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Only when Trash is selected or as the confirmation's final action. Deep arterial fill with ivory text.",
+      "html": "<button class=\"ds-btn-danger\">Empty Trash &amp; clean</button>",
+      "css": ".ds-btn-danger { font: 600 13px -apple-system, BlinkMacSystemFont, \"SF Pro\", sans-serif; background:#C52C1C; color:#FBF5F0; border:0; border-radius:9px; height:40px; padding:0 17px; cursor:pointer; transition:background .12s ease; } .ds-btn-danger:hover { background:#B72718; } .ds-btn-danger:active { background:#961D11; } .ds-btn-danger:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Cancel and Rescan: transparent ground with an edge-wine border and ivory label.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { font: 500 13px -apple-system, BlinkMacSystemFont, \"SF Pro\", sans-serif; background:transparent; color:#F2E8E1; border:1px solid #5C353A; border-radius:9px; height:40px; padding:0 15px; cursor:pointer; transition:background .12s ease; } .ds-btn-secondary:hover { background:rgba(242,232,225,.08); } .ds-btn-secondary:active { background:rgba(242,232,225,.15); } .ds-btn-secondary:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+    },
+    {
+      "name": "Category Checkbox",
+      "kind": "input",
+      "refersTo": "checkbox",
+      "description": "22 pt arterial-red square with an ivory checkmark when selected; 1.5 pt ivory 42% border when unselected; 36% opacity and inert when the category is empty or unreadable.",
+      "html": "<button class=\"ds-check is-on\" aria-pressed=\"true\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\"><path d=\"M2.5 7.5L5.5 10.5L11.5 3.5\" stroke=\"#FBF5F0\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><button class=\"ds-check\" aria-pressed=\"false\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\"><path d=\"M2.5 7.5L5.5 10.5L11.5 3.5\" stroke=\"#FBF5F0\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button>",
+      "css": ".ds-check { width:22px; height:22px; border-radius:5px; border:1.5px solid rgba(242,232,225,.42); background:transparent; display:inline-flex; align-items:center; justify-content:center; padding:0; margin-right:8px; vertical-align:middle; cursor:pointer; } .ds-check svg { opacity:0; } .ds-check.is-on { background:#C4212E; border-color:transparent; } .ds-check.is-on svg { opacity:1; } .ds-check:hover { background:rgba(242,232,225,.08); } .ds-check.is-on:hover { background:#D32F3C; } .ds-check:active { background:rgba(242,232,225,.15); } .ds-check.is-on:active { background:#96151F; } .ds-check:focus-visible { outline:2px solid #C4212E; outline-offset:2px; } .ds-check:disabled { opacity:.36; cursor:default; }"
+    },
+    {
+      "name": "Category Row",
+      "kind": "custom",
+      "refersTo": "category-row",
+      "description": "Checkbox, 4 pt blood-fraction chip, ivory title with dusty-rose caption stack, tabular ivory size, and a 58 pt Paths/Hide button; 1 px hairline-wine rule between rows.",
+      "html": "<div class=\"ds-cat-row\"><button class=\"ds-check is-on\" style=\"width:22px;height:22px;border-radius:5px;background:#C4212E;border:0;display:inline-flex;align-items:center;justify-content:center;padding:0;\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 14 14\" fill=\"none\"><path d=\"M2.5 7.5L5.5 10.5L11.5 3.5\" stroke=\"#FBF5F0\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></button><span class=\"ds-cat-chip\" style=\"background:#D14A4A\"></span><div class=\"ds-cat-text\"><div class=\"ds-cat-title\">User caches</div><div class=\"ds-cat-cap\">~/Library/Caches \u00b7 2 files</div></div><div class=\"ds-cat-size\">16.8 MB</div><button class=\"ds-cat-paths\">Paths</button></div>",
+      "css": ".ds-cat-row { display:flex; align-items:center; gap:11px; padding:11px 2px; border-bottom:1px solid #42282D; background:#14090B; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; color:#F2E8E1; } .ds-cat-row:first-child { border-top:1px solid #42282D; } .ds-cat-chip { width:4px; height:32px; border-radius:2px; flex:0 0 auto; } .ds-cat-text { flex:1; min-width:0; } .ds-cat-title { font-size:14px; font-weight:600; line-height:1.2; } .ds-cat-cap { font-size:11.5px; color:#C2A6A0; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ds-cat-size { font-size:14.5px; font-weight:600; font-variant-numeric:tabular-nums; } .ds-cat-paths { background:transparent; border:0; border-radius:6px; color:rgba(242,232,225,.82); font-size:11.5px; font-weight:500; padding:0 8px; height:26px; cursor:pointer; } .ds-cat-paths:hover { background:rgba(242,232,225,.08); } .ds-cat-paths:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+    },
+    {
+      "name": "Receipt",
+      "kind": "card",
+      "refersTo": "receipt",
+      "description": "Tonal confirmation of what actually happened: staged bytes, permanent removals, and skipped entries kept distinct.",
+      "html": "<div class=\"ds-receipt\"><div class=\"ds-receipt-head\"><strong>Receipt</strong><button class=\"ds-receipt-dismiss\">Dismiss</button></div><p class=\"ds-receipt-line\">16.8 MB moved to Trash (2 entries). Empty Trash to reclaim the staged space.</p></div>",
+      "css": ".ds-receipt { background:#241015; border:1px solid #4E2A30; border-radius:10px; padding:10px 14px; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; color:#F2E8E1; } .ds-receipt-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:3px; } .ds-receipt-head strong { font-size:12.5px; font-weight:600; } .ds-receipt-line { margin:0; font-size:12px; line-height:1.35; color:rgba(242,232,225,.86); } .ds-receipt-dismiss { background:transparent; border:0; border-radius:6px; padding:0 8px; height:24px; font-size:11.5px; font-weight:500; color:rgba(242,232,225,.88); cursor:pointer; } .ds-receipt-dismiss:hover { background:rgba(242,232,225,.08); } .ds-receipt-dismiss:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+    },
+    {
+      "name": "Vessel",
+      "kind": "custom",
+      "refersTo": "vessel",
+      "description": "The signature readout: a 158 \u00d7 384 pt ruby-glass column on the oxblood panel, bottom-aligned blood-fraction strata proportional to allocated bytes, and a graduated ivory-tint scale.",
+      "html": "<div class=\"ds-vessel-wrap\"><div class=\"ds-vessel\"><div class=\"ds-stratum ds-s-scarlet\" style=\"height:9%\"></div><div class=\"ds-stratum ds-s-buffy\" style=\"height:58%\"></div><div class=\"ds-stratum ds-s-plasma\" style=\"height:5%\"></div><div class=\"ds-stratum ds-s-erythrocyte\" style=\"height:28%\"></div></div><div class=\"ds-scale\"><span>59.8 MB</span><span></span><span>29.9 MB</span><span></span><span>0</span></div></div>",
+      "css": ".ds-vessel-wrap { display:flex; align-items:flex-end; gap:10px; background:#2B0C11; padding:24px 26px; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; } .ds-vessel { width:158px; height:384px; box-sizing:border-box; padding:8px; border:1px solid rgba(242,232,225,.22); border-radius:14px; background:#43151C; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; } .ds-stratum { border-radius:4px; min-height:8px; opacity:.30; } .ds-s-buffy { background:#C98F9A; opacity:1; } .ds-s-plasma { background:#E0AE58; opacity:1; } .ds-s-erythrocyte { background:#D14A4A; opacity:1; } .ds-s-scarlet { background:#F04F2E; } .ds-scale { width:54px; height:368px; display:flex; flex-direction:column; justify-content:space-between; color:#D8BFBA; font-size:10.5px; font-weight:500; font-variant-numeric:tabular-nums; } .ds-scale span { border-top:1px solid rgba(242,232,225,.26); padding-top:3px; }"
+    },
+    {
+      "name": "Confirmation Dialog",
+      "kind": "card",
+      "refersTo": "button-primary",
+      "description": "440 pt dialog-wine panel over a 68% venous scrim; lists selected categories and sizes, Escape cancels, scrim blocks clicks behind.",
+      "html": "<div class=\"ds-dialog-scrim\"><div class=\"ds-dialog\"><h2>Move 54.5 MB to Trash?</h2><p>Selected entries move to ~/.Trash. They stay recoverable until you empty Trash.</p><ul><li><i style=\"background:#D14A4A\"></i>User caches<b>16.8 MB</b></li><li><i style=\"background:#E0AE58\"></i>Logs &amp; reports<b>3.1 MB</b></li><li><i style=\"background:#C98F9A\"></i>Developer caches<b>34.6 MB</b></li></ul><div class=\"ds-dialog-actions\"><button class=\"ds-dialog-cancel\">Cancel</button><button class=\"ds-dialog-confirm\">Move to Trash</button></div></div></div>",
+      "css": ".ds-dialog-scrim { background:rgba(6,2,3,.68); padding:40px; display:flex; justify-content:center; font-family:-apple-system,BlinkMacSystemFont,\"SF Pro\",sans-serif; } .ds-dialog { width:440px; box-sizing:border-box; background:#261117; border:1px solid #5C353A; border-radius:14px; padding:22px; box-shadow:0 14px 32px rgba(0,0,0,.5); color:#F2E8E1; } .ds-dialog h2 { margin:0 0 12px; font-size:18px; font-weight:600; } .ds-dialog p { margin:0 0 12px; font-size:13px; line-height:1.35; color:#C2A6A0; } .ds-dialog ul { list-style:none; margin:0 0 16px; padding:0; display:grid; gap:6px; } .ds-dialog li { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:500; } .ds-dialog li i { width:8px; height:8px; border-radius:4px; display:inline-block; } .ds-dialog li b { margin-left:auto; font-weight:500; font-variant-numeric:tabular-nums; } .ds-dialog-actions { display:flex; justify-content:flex-end; gap:10px; } .ds-dialog-cancel { font:500 13px inherit; background:transparent; color:#F2E8E1; border:1px solid #5C353A; border-radius:9px; height:40px; padding:0 15px; cursor:pointer; } .ds-dialog-cancel:hover { background:rgba(242,232,225,.08); } .ds-dialog-confirm { font:600 13px inherit; background:#F2E8E1; color:#1A0A0D; border:0; border-radius:9px; height:40px; padding:0 17px; cursor:pointer; } .ds-dialog-confirm:hover { background:#FBF5F0; } .ds-dialog-cancel:focus-visible, .ds-dialog-confirm:focus-visible { outline:2px solid #C4212E; outline-offset:2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Night-shift haematology",
+    "overview": "BloodVessel looks like a blood bank analyser running after hours: a dark venous canvas, one oxblood panel, and a ruby-glass vessel in which a centrifuged sample has settled into distinct fractions. The blood reference is clinical and exact, never horror: no splatter, no gore, no horror lettering, no decorative red beyond the measured strata and the danger states. One calibrated vessel is the entire readout, every stratum matches a category row, and the user drains only what they choose. Expression lives in palette, density, tabular numerals, and the vessel; navigation and controls stay native and standard.",
+    "keyCharacteristics": [
+      "Night blood bank: venous-ground canvas, oxblood vessel panel, ruby glass vessel, ivory type.",
+      "Centrifuged fractions carry category identity: erythrocyte red, plasma gold, buffy rose, arterial scarlet for Trash.",
+      "Arterial red is the selection mark; deep arterial fill and bright scarlet are reserved for irreversible Trash states.",
+      "Ivory fills the safe primary action with ink-dark text, so the safe path always outranks the danger path.",
+      "Flat surfaces everywhere except the confirmation panel; dark native window chrome; checkbox checkmark is the only icon."
+    ],
+    "rules": [
+      {
+        "name": "The Instrument Rule",
+        "body": "The vessel is a readout, never a control; every action is a standard labeled button, checkbox, or disclosure in the row list.",
+        "section": "colors"
+      },
+      {
+        "name": "The Drawn-Mark Rule",
+        "body": "Arterial red is the selection mark, drawn only inside checkboxes and focus rings. Scarlet and the deeper danger fill belong only to the Trash stratum and irreversible actions; they never decorate a safe control.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Safe Lead Rule",
+        "body": "The safe primary action is ivory with ink-dark text; the danger primary is deep arterial with ivory text. When both are on screen, the safe path is always the brighter action.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Instrument Rule",
+        "body": "There is one display moment \u2014 the total \u2014 and one editorial moment \u2014 the vessel caption. Everything else is 13 pt or smaller with plain labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Honest Figure Rule",
+        "body": "Every byte count is an allocated-block measure of what is actually on disk; copy never says \"freed\" for staged entries \u2014 \"moved to Trash\" and \"permanently removed\" stay distinct everywhere.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "Do keep scarlet and the deep danger fill only for Trash and irreversible consequences.",
+      "Do keep the safe primary ivory with ink-dark text.",
+      "Do keep arterial red as the selection mark in checkboxes and focus rings.",
+      "Do use erythrocyte, plasma, buffy, and scarlet only for the category strata and their chips/dots.",
+      "Do keep all secondary text in dusty rose or panel text."
+    ],
+    "donts": [
+      "Don't add gore, splatter, blood drips, horror type, or decorative red.",
+      "Don't add gradients, glow, glass blur, or extra shadows.",
+      "Don't add icon buttons, emoji, or decorative glyphs; the checkbox check is the only icon.",
+      "Don't call staged bytes \"freed\" or show an unreadable category as \"0 B\".",
+      "Don't turn the vessel into a clickable file map or add a second visualization.",
+      "Don't add cards inside cards; rows and hairlines carry the inspector."
+    ]
+  }
+}

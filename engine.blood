@@ -1,0 +1,524 @@
+/// BloodVessel's scan/clean engine: allowlisted macOS cache locations, honest allocated-byte
+/// accounting, and a re-verified Trash-staging executor. No UI or platform host here.
+namespace bloodvessel
+
+@derive(Copy, Eq, Show)
+pub enum Category { Caches, Logs, Developer, Trash }
+
+pub const CATEGORIES: [Category; 4] = [
+    Category.Caches, Category.Logs, Category.Developer, Category.Trash,
+]
+
+pub struct RootSpec {
+    pub rel: str
+    pub depth: u64 = 1
+}
+
+/// Metadata captured at scan time and re-checked before a clean.
+pub struct Item {
+    pub path: str
+    pub name: str
+    pub bytes: u64
+    pub files: u64
+    pub id: Option<std.sys.FileId>
+    pub is_dir: bool
+}
+
+pub struct CatData {
+    pub cat: Category
+    pub items: Vec<Item>
+    pub bytes: u64
+    pub files: u64
+    pub skipped: u64
+    pub selected: bool
+    pub expanded: bool
+}
+
+pub struct ScanResult {
+    pub cats: Vec<CatData>
+    pub total_bytes: u64
+    pub total_files: u64
+    pub skipped: u64
+}
+
+@derive(Copy)
+pub struct Receipt {
+    pub staged_items: u64 = 0
+    pub staged_bytes: u64 = 0
+    pub emptied_items: u64 = 0
+    pub emptied_bytes: u64 = 0
+    pub failed_items: u64 = 0
+    pub failed_bytes: u64 = 0
+    pub had_permanent: bool = false
+}
+
+pub fn Category.title(c: Category) -> str {
+    match c {
+        Category.Caches => "User caches",
+        Category.Logs => "Logs & reports",
+        Category.Developer => "Developer caches",
+        Category.Trash => "Trash",
+    }
+}
+
+pub fn Category.caption(c: Category) -> str {
+    match c {
+        Category.Caches => "~/Library/Caches · app caches, excluding Apple, browser and dev stores",
+        Category.Logs => "~/Library/Logs · logs and diagnostic reports",
+        Category.Developer => "Xcode · CoreSimulator · Homebrew · npm · pip",
+        Category.Trash => "~/.Trash · items here are permanently deleted when cleaned",
+    }
+}
+
+/// The allowlist. Every scan root and every cleanable path comes from here.
+pub fn roots_for(c: Category) -> Vec<RootSpec> {
+    let out: Vec<RootSpec> = []
+    match c {
+        Category.Caches => out.push(RootSpec { rel: "Library/Caches", depth: 1 }),
+        Category.Logs => out.push(RootSpec { rel: "Library/Logs", depth: 1 }),
+        Category.Developer => {
+            out.push(RootSpec { rel: "Library/Developer/Xcode/DerivedData", depth: 1 })
+            out.push(RootSpec { rel: "Library/Developer/CoreSimulator/Caches", depth: 1 })
+            out.push(RootSpec { rel: "Library/Caches/Homebrew", depth: 1 })
+            out.push(RootSpec { rel: ".npm/_cacache", depth: 0 })
+            out.push(RootSpec { rel: "Library/Caches/pip", depth: 1 })
+        }
+        Category.Trash => out.push(RootSpec { rel: ".Trash", depth: 1 }),
+    }
+    out
+}
+
+pub fn home_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var("HOME") ?? ""
+}
+
+/// Names protected inside a root: Apple-managed caches and dev stores counted elsewhere.
+pub fn excluded_entry(c: Category, root_rel: str, name: str) -> bool {
+    if c is Category.Caches && root_rel == "Library/Caches" {
+        if name.starts_with("com.apple.") || name == "Homebrew" || name == "pip" {
+            return true
+        }
+        if name == "Google" || name == "Firefox" || name == "BraveSoftware" || name == "com.brave.Browser"
+            || name == "Microsoft Edge" || name == "com.microsoft.Edge" || name == "Arc"
+            || name == "company.thebrowser.Browser" || name == "Chromium" || name == "Mozilla" {
+            return true
+        }
+    }
+    false
+}
+
+/// True when `path` is a direct, non-excluded child of an allowlisted root for `c`
+/// (or the root itself when depth is 0). Lexical only; the executor also re-checks the
+/// leaf's identity and refuses symlinks.
+pub fn is_allowed_target(home: str, c: Category, path: str) -> bool {
+    if home.is_empty() || path.is_empty() || path.contains("..") {
+        return false
+    }
+    let roots = roots_for(c)
+    for r in roots {
+        let root_path = std.path.join(home, r.rel)
+        if r.depth == 0 {
+            if path == root_path {
+                return true
+            }
+        } else {
+            let n = root_path.len()
+            if path.len() > n + 1 && path.starts_with(root_path) && path.byte(n) == '/' {
+                let rest = path[(n + 1)..]
+                if rest.len() > 0 && !rest.contains("/") && rest != "." && !excluded_entry(c, r.rel, rest) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv struct HostMeta {
+    stat: std.sys.Stat
+    blocks: i64
+}
+
+priv fn host_lstat(path: str) -> Option<HostMeta> needs { std.os.Libc } {
+    let cstat = try { std.os.lstat(path)? } catch { std.os.Errno { .. } => return .None }
+    .Some(HostMeta { stat: std.sys.stat_meta(cstat), blocks: std.sys.stat_blocks(cstat) })
+}
+
+@derive(Copy)
+priv struct Measure {
+    bytes: u64 = 0
+    files: u64 = 0
+    skipped: u64 = 0
+}
+
+priv fn account(meta: std.sys.Stat, blocks: i64, mut m: Measure, mut seen: Set<std.sys.FileId>) {
+    if meta.file_id() is .Some(id) {
+        if seen.contains(id) {
+            return
+        }
+        let _ = seen.insert(id)
+    }
+    m.files += 1
+    if blocks > 0 {
+        m.bytes += blocks.to_u64() * 512u64
+    }
+}
+
+/// Accumulates allocated bytes for a path without ever following a symlink, deduplicating
+/// hard links by (device, inode), and leaving directory inode blocks out of the total.
+priv fn walk_tree(
+    path: str,
+    meta: std.sys.Stat,
+    blocks: i64,
+    depth: u64,
+    mut m: Measure,
+    mut seen: Set<std.sys.FileId>,
+) needs { std.sys.Fs, std.os.Libc } {
+    match meta.kind {
+        std.sys.FileKind.Dir => {
+            if depth >= 48u64 {
+                m.skipped += 1
+                return
+            }
+            let entries = try { std.sys.Fs.list(path)? } catch {
+                std.sys.IoError { .. } => {
+                    m.skipped += 1
+                    return
+                }
+            }
+            for e in entries {
+                let child = std.path.join(path, e.name)
+                if host_lstat(child) is .Some(info) {
+                    walk_tree(child, info.stat, info.blocks, depth + 1, mut m, mut seen)
+                } else {
+                    m.skipped += 1
+                }
+            }
+        }
+        std.sys.FileKind.File | std.sys.FileKind.Symlink => account(meta, blocks, mut m, mut seen),
+        std.sys.FileKind.Other => {
+            m.skipped += 1
+        }
+    }
+}
+
+priv fn base_name(path: str) -> str {
+    let last: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' {
+            last = i + 1
+        }
+    }
+    path[last..].clone()
+}
+
+priv fn add_item(
+    cat: Category,
+    path: str,
+    name: str,
+    mut d: CatData,
+    mut seen: Set<std.sys.FileId>,
+) needs { std.sys.Fs, std.os.Libc } {
+    let .Some(info) = host_lstat(path) else {
+        d.skipped += 1
+        return
+    }
+    if info.stat.kind is std.sys.FileKind.Symlink {
+        return
+    }
+    let m = Measure {}
+    walk_tree(path, info.stat, info.blocks, 0u64, mut m, mut seen)
+    d.skipped += m.skipped
+    if m.files == 0 || m.bytes == 0 {
+        return
+    }
+    d.bytes += m.bytes
+    d.files += m.files
+    d.items.push(Item {
+        path: path.clone(),
+        name: name.clone(),
+        bytes: m.bytes,
+        files: m.files,
+        id: info.stat.file_id(),
+        is_dir: info.stat.kind is std.sys.FileKind.Dir,
+    })
+}
+
+pub fn scan_category(
+    home: str,
+    cat: Category,
+    mut seen: Set<std.sys.FileId>,
+) -> CatData needs { std.sys.Fs, std.os.Libc } {
+    let d = CatData {
+        cat,
+        items: Vec.with_capacity<Item>(8),
+        bytes: 0,
+        files: 0,
+        skipped: 0,
+        selected: false,
+        expanded: false,
+    }
+    if home.is_empty() {
+        d.skipped += 1
+        return d
+    }
+    let roots = roots_for(cat)
+    for r in roots {
+        let root_path = std.path.join(home, r.rel)
+        let kind: Option<std.sys.FileKind> = try {
+            .Some(std.sys.Fs.stat(root_path)?.kind)
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                if !(kind is std.sys.IoKind.NotFound) {
+                    d.skipped += 1
+                }
+                .None
+            }
+        }
+        let .Some(k) = kind else { continue }
+        if k is std.sys.FileKind.Symlink {
+            continue
+        }
+        if r.depth == 0 {
+            if k is std.sys.FileKind.Dir || k is std.sys.FileKind.File {
+                add_item(cat, root_path, base_name(r.rel), mut d, mut seen)
+            }
+            continue
+        }
+        if !(k is std.sys.FileKind.Dir) {
+            d.skipped += 1
+            continue
+        }
+        let entries = try { std.sys.Fs.list(root_path)? } catch {
+            std.sys.IoError { .. } => {
+                d.skipped += 1
+                continue
+            }
+        }
+        for e in entries {
+            if e.kind is std.sys.FileKind.Symlink || excluded_entry(cat, r.rel, e.name) {
+                continue
+            }
+            add_item(cat, std.path.join(root_path, e.name), e.name, mut d, mut seen)
+        }
+    }
+    d.items.sort_by { a, b => b.bytes.cmp(a.bytes) }
+    d.selected = !(cat is Category.Trash) && d.bytes > 0
+    d
+}
+
+pub fn scan_home(home: str) -> ScanResult needs { std.sys.Fs, std.os.Libc } {
+    let seen: Set<std.sys.FileId> = Set.new()
+    let res = ScanResult {
+        cats: Vec.with_capacity<CatData>(4),
+        total_bytes: 0,
+        total_files: 0,
+        skipped: 0,
+    }
+    for cat in CATEGORIES {
+        let d = scan_category(home, cat, mut seen)
+        res.skipped += d.skipped
+        res.total_bytes += d.bytes
+        res.total_files += d.files
+        res.cats.push(move d)
+    }
+    res
+}
+
+pub fn total_bytes(cats: [CatData]) -> u64 {
+    let n: u64 = 0
+    for c in cats {
+        n += c.bytes
+    }
+    n
+}
+
+pub fn selected_bytes(cats: [CatData]) -> u64 {
+    let n: u64 = 0
+    for c in cats {
+        if c.selected {
+            n += c.bytes
+        }
+    }
+    n
+}
+
+pub fn selected_files(cats: [CatData]) -> u64 {
+    let n: u64 = 0
+    for c in cats {
+        if c.selected {
+            n += c.files
+        }
+    }
+    n
+}
+
+pub fn selected_has_permanent(cats: [CatData]) -> bool {
+    for c in cats {
+        if c.selected && c.cat is Category.Trash && c.bytes > 0 {
+            return true
+        }
+    }
+    false
+}
+
+pub fn toggle_category(mut cats: Vec<CatData>, i: u64) {
+    if i < cats.len() && cats[i].bytes > 0 {
+        cats[i].selected = !cats[i].selected
+    }
+}
+
+pub fn toggle_expanded(mut cats: Vec<CatData>, i: u64) {
+    if i < cats.len() && cats[i].items.len() > 0 {
+        cats[i].expanded = !cats[i].expanded
+    }
+}
+
+pub fn select_all_or_none(mut cats: Vec<CatData>) {
+    let any_on = false
+    for c in cats {
+        if c.selected {
+            any_on = true
+        }
+    }
+    for i in 0..cats.len() {
+        cats[i].selected = !any_on && !(cats[i].cat is Category.Trash) && cats[i].bytes > 0
+    }
+}
+
+/// True when `name` is not already taken in Trash; appends " 2", " 3", ... on collision.
+priv fn unique_trash_dest(trash_root: str, name: str) -> str needs { std.sys.Fs } {
+    let base = std.path.join(trash_root, name)
+    let taken = try { std.sys.Fs.exists(base)? } catch { std.sys.IoError { .. } => true }
+    if !taken {
+        return base
+    }
+    let i: u64 = 2
+    while i < 1000 {
+        let cand = base.clone()
+        cand.push(" ")
+        cand.push_u64(i)
+        let exists = try { std.sys.Fs.exists(cand)? } catch { std.sys.IoError { .. } => true }
+        if !exists {
+            return cand
+        }
+        i += 1
+    }
+    base
+}
+
+/// Re-verifies identity at the execution boundary, then either moves to Trash (recoverable)
+/// or permanently removes an item inside Trash. Returns true only when the action happened.
+priv fn verify_and_clean(
+    home: str,
+    cat: Category,
+    path: str,
+    name: str,
+    expected: Option<std.sys.FileId>,
+    trash_root: str,
+) -> bool needs { std.sys.Fs, std.os.Libc } {
+    if !is_allowed_target(home, cat, path) {
+        return false
+    }
+    let cur = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
+    if cur.kind is std.sys.FileKind.Symlink {
+        return false
+    }
+    let .Some(want) = expected else { return false }
+    let .Some(got) = cur.file_id() else { return false }
+    if want != got {
+        return false
+    }
+    if cat is Category.Trash {
+        return try { std.sys.Fs.remove_tree(path)?; true } catch { std.sys.IoError { .. } => false }
+    }
+    let dest = unique_trash_dest(trash_root, name)
+    try { std.sys.Fs.rename(path, dest)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.sys.Fs, std.os.Libc } {
+    let rec = Receipt {}
+    if home.is_empty() {
+        rec.failed_items = 1
+        return rec
+    }
+    let trash_root = std.path.join(home, ".Trash")
+    for ci in 0..cats.len() {
+        if !cats[ci].selected {
+            continue
+        }
+        let cat = cats[ci].cat
+        let old_items = std.mem.replace(mut cats[ci].items, Vec.new<Item>())
+        let kept: Vec<Item> = []
+        let kept_bytes: u64 = 0
+        let kept_files: u64 = 0
+        for item in move old_items {
+            let ok = verify_and_clean(home, cat, item.path, item.name, item.id, trash_root)
+            if ok {
+                if cat is Category.Trash {
+                    rec.emptied_items += 1
+                    rec.emptied_bytes += item.bytes
+                    rec.had_permanent = true
+                } else {
+                    rec.staged_items += 1
+                    rec.staged_bytes += item.bytes
+                }
+            } else {
+                rec.failed_items += 1
+                rec.failed_bytes += item.bytes
+                kept_bytes += item.bytes
+                kept_files += item.files
+                kept.push(move item)
+            }
+        }
+        cats[ci].items = move kept
+        cats[ci].bytes = kept_bytes
+        cats[ci].files = kept_files
+        cats[ci].selected = !(cat is Category.Trash) && kept_bytes > 0
+        cats[ci].expanded = false
+    }
+    rec
+}
+
+pub fn format_bytes(n: u64) -> str {
+    if n < 1000 {
+        let s = ""
+        s.push_u64(n)
+        s.push(" B")
+        return s
+    }
+    let unit: u64 = 0
+    let div: u64 = 1000
+    let u_name: str = "KB"
+    if n >= 1_000_000_000_000 {
+        unit = 3
+        div = 1_000_000_000_000
+        u_name = "TB"
+    } else if n >= 1_000_000_000 {
+        unit = 2
+        div = 1_000_000_000
+        u_name = "GB"
+    } else if n >= 1_000_000 {
+        unit = 1
+        div = 1_000_000
+        u_name = "MB"
+    }
+    let _ = unit
+    let whole: u64 = n / div
+    let rem: u64 = n % div
+    let tenths: u64 = (rem * 10 + div / 2) / div
+    let carry = tenths >= 10
+    let w = if carry { whole + 1 } else { whole }
+    let t = if carry { 0 } else { tenths }
+    let s = ""
+    if w < 100 {
+        s.push_u64(w)
+        s.push(".")
+        s.push_u64(t)
+    } else {
+        s.push_u64((w * 10 + t + 5) / 10)
+    }
+    s.push(" ")
+    s.push(u_name)
+    s
+}

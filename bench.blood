@@ -1,0 +1,21 @@
+/// Reproducible scan benchmark entry: `HOME=/path blood build bloodvessel.bench.main -o bv-bench`.
+/// Prints scan milliseconds and per-category totals. Never cleans anything.
+namespace bloodvessel.bench
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host, std.os.Libc } {
+        let home = bloodvessel.home_dir()
+        let t0 = std.perf.now_ns()
+        let res = bloodvessel.scan_home(home)
+        let t1 = std.perf.now_ns()
+        let out = "scan_ms=${(t1 - t0) / 1_000_000}\n"
+        out.push("total_bytes=${res.total_bytes}\n")
+        out.push("total_files=${res.total_files}\n")
+        out.push("skipped=${res.skipped}\n")
+        for c in res.cats {
+            out.push("${c.cat.title()}: ${c.bytes} bytes, ${c.files} files, ${c.skipped} skipped\n")
+        }
+        std.sys.Stdio.write_out(out)?
+    }
+    0
+}

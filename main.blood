@@ -1,0 +1,9 @@
+/// BloodVessel — a safe, honest Mac storage cleaner. Entry point.
+namespace bloodvessel
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host, std.os.Libc } {
+        let state = initial_state(home_dir())
+        run_window(move state)
+    }
+}

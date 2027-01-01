@@ -1,0 +1,861 @@
+/// BloodVessel's native window: the settling column, category rows, confirmation, and honest receipt.
+namespace bloodvessel
+
+/// Window messages. Everything the app can do is one of these.
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Toggle(u64),
+    ToggleExpand(u64),
+    Rescan,
+    DoScan,
+    AskClean,
+    ConfirmCancel,
+    ConfirmClean,
+    DismissReceipt,
+    SelectAll,
+    Noop,
+}
+
+pub struct State {
+    pub home: str
+    pub cats: Vec<CatData>
+    pub total_bytes: u64
+    pub total_files: u64
+    pub skipped: u64
+    pub scanning: bool
+    pub confirm: bool
+    pub receipt: Option<Receipt>
+}
+
+priv fn recalc(mut s: State) {
+    let tf: u64 = 0
+    let sk: u64 = 0
+    for c in s.cats {
+        tf += c.files
+        sk += c.skipped
+    }
+    s.total_bytes = total_bytes(s.cats)
+    s.total_files = tf
+    s.skipped = sk
+}
+
+pub fn initial_state(home: str) -> State needs { std.sys.Fs, std.os.Libc } {
+    let res = scan_home(home)
+    State {
+        home: home.clone(),
+        cats: move res.cats,
+        total_bytes: res.total_bytes,
+        total_files: res.total_files,
+        skipped: res.skipped,
+        scanning: false,
+        confirm: false,
+        receipt: .None,
+    }
+}
+
+priv fn canvas() -> ui.Color { ui.Color.from_rgb(0x14090B, 1.0) }
+priv fn panel() -> ui.Color { ui.Color.from_rgb(0x2B0C11, 1.0) }
+priv fn glass() -> ui.Color { ui.Color.from_rgb(0x43151C, 1.0) }
+priv fn ivory() -> ui.Color { ui.Color.from_rgb(0xF2E8E1, 1.0) }
+priv fn ivory_hi() -> ui.Color { ui.Color.from_rgb(0xFBF5F0, 1.0) }
+priv fn dusty() -> ui.Color { ui.Color.from_rgb(0xC2A6A0, 1.0) }
+priv fn panel_text() -> ui.Color { ui.Color.from_rgb(0xE3CBC5, 1.0) }
+priv fn tick_text() -> ui.Color { ui.Color.from_rgb(0xD8BFBA, 1.0) }
+priv fn ink_dark() -> ui.Color { ui.Color.from_rgb(0x1A0A0D, 1.0) }
+priv fn hairline() -> ui.Color { ui.Color.from_rgb(0x42282D, 1.0) }
+priv fn edge() -> ui.Color { ui.Color.from_rgb(0x5C353A, 1.0) }
+priv fn bar_bg() -> ui.Color { ui.Color.from_rgb(0x1D0C10, 1.0) }
+priv fn pill_bg() -> ui.Color { ui.Color.from_rgb(0x211014, 1.0) }
+priv fn receipt_bg() -> ui.Color { ui.Color.from_rgb(0x241015, 1.0) }
+priv fn receipt_line() -> ui.Color { ui.Color.from_rgb(0x4E2A30, 1.0) }
+priv fn dialog_bg() -> ui.Color { ui.Color.from_rgb(0x261117, 1.0) }
+priv fn arterial() -> ui.Color { ui.Color.from_rgb(0xC4212E, 1.0) }
+priv fn arterial_hover() -> ui.Color { ui.Color.from_rgb(0xD32F3C, 1.0) }
+priv fn arterial_pressed() -> ui.Color { ui.Color.from_rgb(0x96151F, 1.0) }
+priv fn danger_fill() -> ui.Color { ui.Color.from_rgb(0xC52C1C, 1.0) }
+priv fn danger_hover() -> ui.Color { ui.Color.from_rgb(0xB72718, 1.0) }
+priv fn danger_pressed() -> ui.Color { ui.Color.from_rgb(0x961D11, 1.0) }
+priv fn danger_text() -> ui.Color { ui.Color.from_rgb(0xFF9380, 1.0) }
+priv fn cell_red() -> ui.Color { ui.Color.from_rgb(0xD14A4A, 1.0) }
+priv fn plasma() -> ui.Color { ui.Color.from_rgb(0xE0AE58, 1.0) }
+priv fn buffy() -> ui.Color { ui.Color.from_rgb(0xC98F9A, 1.0) }
+priv fn scarlet() -> ui.Color { ui.Color.from_rgb(0xF04F2E, 1.0) }
+
+pub fn category_color(c: Category) -> ui.Color {
+    match c {
+        Category.Caches => cell_red(),
+        Category.Logs => plasma(),
+        Category.Developer => buffy(),
+        Category.Trash => scarlet(),
+    }
+}
+
+priv fn tabular(pt: f32, face: u8, align: ui.TextAlign) -> ui.Font {
+    let f = ui.Font.aligned(pt, face, align)
+    ui.Font { tabular_digits: true, ..f }
+}
+
+priv fn format_count(n: u64) -> str {
+    let digits = ""
+    digits.push_u64(n)
+    let out = ""
+    let len = digits.len()
+    for i in 0..len {
+        if i > 0 && (len - i) % 3u64 == 0u64 {
+            out.push(",")
+        }
+        out.push(digits[i..(i + 1u64)])
+    }
+    out
+}
+
+priv fn row_caption(c: CatData) -> str {
+    let base: str = match c.cat {
+        Category.Caches => "~/Library/Caches",
+        Category.Logs => "~/Library/Logs",
+        Category.Developer => "Xcode · Homebrew · npm · pip",
+        Category.Trash => "~/.Trash",
+    }
+    if c.bytes == 0 && c.skipped > 0 {
+        if c.cat is Category.Trash {
+            return "Grant Full Disk Access to inspect Trash"
+        }
+        return "Unreadable — grant Full Disk Access"
+    }
+    let s = base.clone()
+    s.push(" · ")
+    s.push(format_count(c.files))
+    if c.files == 1 { s.push(" file") } else { s.push(" files") }
+    if c.skipped > 0 {
+        s.push(" · ")
+        s.push(format_count(c.skipped))
+        s.push(" unreadable")
+    }
+    s
+}
+
+priv fn receipt_summary(rec: Receipt) -> str {
+    let s = ""
+    if rec.staged_items > 0 {
+        s.push(format_bytes(rec.staged_bytes))
+        s.push(" moved to Trash (")
+        s.push_u64(rec.staged_items)
+        if rec.staged_items == 1 { s.push(" entry). ") } else { s.push(" entries). ") }
+    }
+    if rec.emptied_items > 0 {
+        s.push(format_bytes(rec.emptied_bytes))
+        s.push(" permanently removed from Trash. ")
+    }
+    if rec.failed_items > 0 {
+        s.push_u64(rec.failed_items)
+        if rec.failed_items == 1 { s.push(" entry skipped (") } else { s.push(" entries skipped (") }
+        s.push(format_bytes(rec.failed_bytes))
+        s.push(") — changed on disk or could not be moved. ")
+    }
+    if rec.staged_items == 0 && rec.emptied_items == 0 && rec.failed_items == 0 {
+        s.push("Nothing was changed. ")
+    }
+    if rec.staged_items > 0 {
+        s.push("Empty Trash to reclaim the staged space.")
+    }
+    if s.len() > 0 && s.byte(s.len() - 1u64) == ' ' {
+        s[0..(s.len() - 1u64)].clone()
+    } else {
+        s
+    }
+}
+
+priv fn draw_tick(label: str, mut v: ui.View<Msg>) {
+    let line_st = v.style(ui.Style { bg: .Some(ivory().with_alpha(0.26)), radius: 0.5 })
+    let label_st = v.style(ui.Style {
+        font: tabular(10.5, ui.FACE_MEDIUM, .Left),
+        color: .Some(tick_text()),
+    })
+    v.col("tick", ui.Box { w: .Fixed { pt: 54.0 }, h: .Hug, gap: 3.0, align: .Start }, { mut v =>
+        v.rect("line", ui.Box { style: line_st, w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 1.0 } })
+        if label.len() > 0 {
+            v.text("label", label, label_st)
+        }
+    })
+}
+
+priv fn draw_vessel(s: State, mut v: ui.View<Msg>) {
+    let vessel_st = v.style(ui.Style {
+        bg: .Some(glass())
+        border_w: 1.0
+        border: .Some(ivory().with_alpha(0.22))
+        radius: 14.0
+        corners: .Rounded
+        pad: ui.Insets.all(8.0)
+    })
+    v.col("vessel", ui.Box {
+        w: .Fixed { pt: 158.0 }
+        h: .Fixed { pt: 384.0 }
+        style: vessel_st
+        justify: .End
+        gap: 2.0
+    }, { mut v =>
+        if s.total_bytes > 0 {
+            let total_f = s.total_bytes.to_f32()
+            let order: [u64; 4] = [3u64, 2u64, 1u64, 0u64]
+            for idx in order {
+                let cat_data = s.cats[idx]
+                if cat_data.bytes > 0 {
+                    let raw = 316.0 * (cat_data.bytes.to_f32() / total_f)
+                    let h = if raw < 8.0 { 8.0 } else { raw }
+                    let base = category_color(cat_data.cat)
+                    let alpha = if s.scanning { 0.55 } else if cat_data.selected { 1.0 } else { 0.30 }
+                    let st = v.style(ui.Style {
+                        bg: .Some(base)
+                        radius: 4.0
+                        corners: .Rounded
+                        opacity: alpha
+                    })
+                    v.rect(cat_data.cat.title(), ui.Box {
+                        style: st
+                        w: .Fill
+                        h: .Fixed { pt: h }
+                    })
+                }
+            }
+        }
+    })
+}
+
+priv fn draw_settling(s: State, mut v: ui.View<Msg>) {
+    let panel_st = v.style(ui.Style {
+        bg: .Some(panel())
+        pad: ui.Insets { left: 26.0, top: 24.0, right: 22.0, bottom: 20.0 }
+    })
+    v.col("settling", ui.Box {
+        w: .Fixed { pt: 326.0 }
+        h: .Fill
+        style: panel_st
+        gap: 14.0
+    }, { mut v =>
+        let head_st = v.style(ui.Style {
+            font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD)
+            color: .Some(panel_text())
+        })
+        v.row("panel_head", ui.Box { w: .Fill, h: .Hug, align: .Center }, { mut v =>
+            v.text("label", "SETTLING COLUMN", head_st)
+            v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+            v.text("unit", "allocated bytes", head_st)
+        })
+        v.row("vessel_area", ui.Box {
+            w: .Fill
+            h: .Fixed { pt: 384.0 }
+            align: .End
+            justify: .Center
+            gap: 10.0
+        }, { mut v =>
+            draw_vessel(s, mut v)
+            // scale: 5 ticks, labelled at top, middle, bottom
+            let tick_top = format_bytes(s.total_bytes)
+            let tick_mid = format_bytes(s.total_bytes / 2u64)
+            v.col("scale", ui.Box {
+                w: .Fixed { pt: 54.0 }
+                h: .Fixed { pt: 368.0 }
+                justify: .SpaceBetween
+                align: .Start
+            }, { mut v =>
+                draw_tick(tick_top, mut v)
+                draw_tick("", mut v)
+                draw_tick(tick_mid, mut v)
+                draw_tick("", mut v)
+                draw_tick("0", mut v)
+            })
+        })
+        let note_st = v.style(ui.Style {
+            font: ui.Font.sized(10.5, ui.FACE_REGULAR)
+            color: .Some(dusty())
+        })
+        v.col("notes", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }, { mut v =>
+            v.text("n1", "Allocated blocks, not file length.", note_st)
+            v.text("n2", "Hard links are counted once.", note_st)
+            v.text("n3", "APFS clone overlap is not visible to apps.", note_st)
+        })
+    })
+}
+
+priv fn draw_mark(mut v: ui.View<Msg>) {
+    let a = v.style(ui.Style { bg: .Some(plasma()), radius: 1.5 })
+    let b = v.style(ui.Style { bg: .Some(buffy()), radius: 1.5 })
+    let c = v.style(ui.Style { bg: .Some(cell_red()), radius: 1.5 })
+    v.col("mark", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, justify: .End, align: .Start, gap: 2.0 }, { mut v =>
+        v.rect("a", ui.Box { style: a, w: .Fixed { pt: 11.0 }, h: .Fixed { pt: 3.0 } })
+        v.rect("b", ui.Box { style: b, w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 3.0 } })
+        v.rect("c", ui.Box { style: c, w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 3.0 } })
+    })
+}
+
+priv fn draw_receipt(rec: Receipt, mut v: ui.View<Msg>) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(receipt_bg())
+        border_w: 1.0
+        border: .Some(receipt_line())
+        radius: 10.0
+        pad: ui.Insets { left: 14.0, top: 10.0, right: 10.0, bottom: 10.0 }
+    })
+    let title_st = v.style(ui.Style {
+        font: ui.Font.sized(12.5, ui.FACE_SEMIBOLD)
+        color: .Some(ivory())
+    })
+    let line_st = v.style(ui.Style {
+        font: ui.Font.sized(12.0, ui.FACE_REGULAR)
+        color: .Some(ivory().with_alpha(0.86))
+    })
+    let dis_id = v.scope_id().child("dismiss")
+    let dis_st = v.style(ui.Style {
+        font: ui.Font.aligned(11.5, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ivory().with_alpha(0.08))
+        pressed_bg: .Some(ivory().with_alpha(0.15))
+        color: .Some(ivory().with_alpha(0.88))
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 0.0)
+        focus_for: dis_id
+    })
+    v.col("receipt", ui.Box { w: .Fill, h: .Hug, style: box_st, gap: 3.0 }, { mut v =>
+        v.row("head", ui.Box { w: .Fill, h: .Hug, align: .Center }, { mut v =>
+            v.text("title", "Receipt", title_st)
+            v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+            v.button_box("dismiss", "Dismiss", .Fixed { pt: 74.0 }, .Fixed { pt: 24.0 }, dis_st, Msg.DismissReceipt)
+        })
+        let summary = receipt_summary(rec)
+        v.text("summary", summary, line_st)
+    })
+}
+
+priv fn draw_checkbox(selected: bool, enabled: bool, label: str, i: u64, mut v: ui.View<Msg>) {
+    let id = v.scope_id().child("check")
+    let st = v.style(ui.Style {
+        radius: 5.0
+        corners: .Rounded
+        bg: .Some(if selected { arterial() } else { ui.Color.clear() })
+        hover_bg: .Some(if selected { arterial_hover() } else { ivory().with_alpha(0.08) })
+        pressed_bg: .Some(if selected { arterial_pressed() } else { ivory().with_alpha(0.16) })
+        border_w: if selected { 0.0 } else { 1.5 }
+        border: .Some(if enabled { ivory().with_alpha(0.42) } else { ivory().with_alpha(0.16) })
+        opacity: if enabled { 1.0 } else { 0.36 }
+        focus_for: id
+    })
+    v.stack("check", ui.Box {
+        w: .Fixed { pt: 22.0 }
+        h: .Fixed { pt: 22.0 }
+        style: st
+        align: .Center
+        justify: .Center
+    }, { mut v =>
+        if enabled {
+            v.on_click(Msg.Toggle(i))
+        }
+        if selected {
+            v.system_symbol("tick", "checkmark", 16.0, 10.5, 2u8, ui.IconTint.Color { color: ivory_hi() })
+        }
+    })
+    v.describe_switch(selected)
+    v.describe_click_label(if selected { "Exclude ${label}" } else { "Include ${label}" })
+    if !enabled {
+        v.describe(ui.DISABLED, "")
+    }
+}
+
+priv fn draw_paths(s: State, i: u64, mut v: ui.View<Msg>) {
+    let c = s.cats[i]
+    let limit = std.num.min<u64>(6u64, c.items.len())
+    let row_st = v.style(ui.Style { pad: ui.Insets { left: 50.0, top: 2.0, right: 6.0, bottom: 10.0 } })
+    let name_st = v.style(ui.Style {
+        font: ui.Font.sized(11.5, ui.FACE_REGULAR)
+        color: .Some(ivory().with_alpha(0.84))
+    })
+    let size_st = v.style(ui.Style {
+        font: tabular(11.5, ui.FACE_MEDIUM, .Right)
+        color: .Some(dusty())
+    })
+    let dot_base = category_color(c.cat)
+    v.col("paths", ui.Box { w: .Fill, h: .Hug, style: row_st, gap: 5.0 }, { mut v =>
+        for j in 0..limit {
+            let item = c.items[j]
+            let dot_st = v.style(ui.Style { bg: .Some(dot_base.with_alpha(0.85)), radius: 3.0 })
+            v.row_ix(j, ui.Box { w: .Fill, h: .Fixed { pt: 17.0 }, align: .Center, gap: 8.0 }, { mut v =>
+                v.rect("dot", ui.Box { style: dot_st, w: .Fixed { pt: 6.0 }, h: .Fixed { pt: 6.0 } })
+                v.text_box("name", item.name, .Fill, .Fixed { pt: 16.0 }, name_st)
+                v.text("size", format_bytes(item.bytes), size_st)
+            })
+        }
+        if c.items.len() > limit {
+            let more = "…and ${c.items.len() - limit} more"
+            v.text("more", more, name_st)
+        }
+    })
+}
+
+priv fn draw_category(s: State, i: u64, mut v: ui.View<Msg>) {
+    let c = s.cats[i]
+    let has = c.bytes > 0
+    let title_st = v.style(ui.Style {
+        font: ui.Font.sized(14.0, ui.FACE_SEMIBOLD)
+        color: .Some(if has { ivory() } else { ivory().with_alpha(0.36) })
+    })
+    let cap_st = v.style(ui.Style {
+        font: ui.Font.sized(11.5, ui.FACE_REGULAR)
+        color: .Some(if has { dusty() } else { dusty().with_alpha(0.62) })
+    })
+    let size_st = v.style(ui.Style {
+        font: tabular(14.5, ui.FACE_SEMIBOLD, .Right)
+        color: .Some(if has { ivory() } else { ivory().with_alpha(0.34) })
+    })
+    let chip_st = v.style(ui.Style {
+        bg: .Some(category_color(c.cat))
+        radius: 2.0
+        opacity: if has { 1.0 } else { 0.35 }
+    })
+    let path_label = if c.expanded { "Hide" } else { "Paths" }
+    let p_id = v.scope_id().child("paths")
+    let p_st = v.style(ui.Style {
+        font: ui.Font.aligned(11.5, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        color: .Some(ivory().with_alpha(if has { 0.82 } else { 0.30 }))
+        hover_bg: .Some(ivory().with_alpha(0.08))
+        pressed_bg: .Some(ivory().with_alpha(0.15))
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 0.0)
+        focus_for: p_id
+        opacity: if has { 1.0 } else { 0.55 }
+    })
+    v.col_ix(i, ui.Box { w: .Fill, h: .Hug }, { mut v =>
+        if i > 0 {
+            let rule_st = v.style(ui.Style { bg: .Some(hairline()) })
+            v.rect("rule", ui.Box { style: rule_st, w: .Fill, h: .Fixed { pt: 1.0 } })
+        }
+        let row_st = v.style(ui.Style {
+            pad: ui.Insets { left: 2.0, top: 11.0, right: 2.0, bottom: 11.0 }
+        })
+        v.row("row", ui.Box { w: .Fill, h: .Hug, style: row_st, align: .Center, gap: 11.0 }, { mut v =>
+            draw_checkbox(c.selected, has, c.cat.title(), i, mut v)
+            v.rect("chip", ui.Box { style: chip_st, w: .Fixed { pt: 4.0 }, h: .Fixed { pt: 32.0 } })
+            v.col("text", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }, { mut v =>
+                v.text("title", c.cat.title(), title_st)
+                let caption = row_caption(c)
+                v.text_box("caption", caption, .Fill, .Fixed { pt: 16.0 }, cap_st)
+            })
+            let size_txt = if !has && c.skipped > 0 { "—" } else { format_bytes(c.bytes) }
+            v.text("size", size_txt, size_st)
+            if c.items.len() > 0 {
+                v.button_box("paths", path_label, .Fixed { pt: 58.0 }, .Fixed { pt: 26.0 }, p_st, Msg.ToggleExpand(i))
+            }
+        })
+        if c.expanded {
+            draw_paths(s, i, mut v)
+        }
+    })
+}
+
+priv fn draw_inspector(s: State, mut v: ui.View<Msg>) {
+    let panel_st = v.style(ui.Style {
+        bg: .Some(canvas())
+        pad: ui.Insets { left: 30.0, top: 24.0, right: 26.0, bottom: 14.0 }
+    })
+    v.col("inspector", ui.Box {
+        w: .Fill
+        h: .Fill
+        style: panel_st
+        gap: 0.0
+    }, { mut v =>
+        let name_st = v.style(ui.Style {
+            font: ui.Font.sized(22.0, ui.FACE_SEMIBOLD)
+            color: .Some(ivory())
+        })
+        let scope_txt_st = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_MEDIUM)
+            color: .Some(dusty())
+        })
+        let scope_st = v.style(ui.Style {
+            border_w: 1.0
+            border: .Some(hairline())
+            radius: 99.0
+            corners: .Capsule
+            pad: ui.Insets.xy(10.0, 5.0)
+            bg: .Some(pill_bg())
+        })
+        v.row("head", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0 }, { mut v =>
+            draw_mark(mut v)
+            v.text("name", "BloodVessel", name_st)
+            v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+            v.row("scope", ui.Box { w: .Hug, h: .Hug, style: scope_st }, { mut v =>
+                v.text("label", "Safe essentials only", scope_txt_st)
+            })
+        })
+
+        let total_style = v.style(ui.Style {
+            font: tabular(44.0, ui.FACE_SEMIBOLD, .Left)
+            color: .Some(ivory())
+        })
+        let sub_style = v.style(ui.Style {
+            font: ui.Font.sized(12.5, ui.FACE_REGULAR)
+            color: .Some(dusty())
+        })
+        v.col("total", ui.Box {
+            w: .Fill
+            h: .Hug
+            gap: 0.0
+            pad: ui.Insets { left: 0.0, top: 20.0, right: 0.0, bottom: 12.0 }
+        }, { mut v =>
+            if s.scanning {
+                v.text("big", "Scanning…", total_style)
+                v.text("sub", "Reading the allowlisted cache locations", sub_style)
+            } else if s.total_bytes == 0 {
+                v.text("big", "0 B", total_style)
+                let sub = if s.skipped > 0 { "Not readable — grant Full Disk Access in System Settings" } else { "Nothing to clean in the allowlisted locations" }
+                v.text_box("sub", sub, .Fill, .Fixed { pt: 18.0 }, sub_style)
+            } else {
+                v.text("big", format_bytes(s.total_bytes), total_style)
+                let sub = "reclaimable across ${format_count(s.total_files)} files"
+                v.text("sub", sub, sub_style)
+            }
+        })
+
+        if s.receipt is .Some(rec) {
+            draw_receipt(rec, mut v)
+            v.spacer("receipt_gap", .Fill, .Fixed { pt: 10.0 })
+        }
+
+        v.scroll("cats", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }, { mut v =>
+            for i in 0..s.cats.len() {
+                draw_category(s, i, mut v)
+            }
+        })
+        let foot_rule = v.style(ui.Style { bg: .Some(hairline()) })
+        v.rect("foot_rule", ui.Box { style: foot_rule, w: .Fill, h: .Fixed { pt: 1.0 } })
+        let foot_st = v.style(ui.Style {
+            pad: ui.Insets { left: 0.0, top: 10.0, right: 0.0, bottom: 0.0 }
+        })
+        let foot_txt = v.style(ui.Style {
+            font: ui.Font.sized(11.0, ui.FACE_REGULAR)
+            color: .Some(dusty())
+        })
+        v.col("foot", ui.Box { w: .Fill, h: .Hug, style: foot_st, gap: 2.0 }, { mut v =>
+            v.text("f1", "Reads only the allowlisted caches, logs, dev stores, and ~/.Trash.", foot_txt)
+            v.text("f2", "No Documents, Desktop, browser profiles, or Xcode Archives.", foot_txt)
+        })
+    })
+}
+
+priv fn draw_primary_button(mut v: ui.View<Msg>, key: str, label: str, msg: Msg, enabled: bool, danger: bool) {
+    let id = v.scope_id().child(key)
+    let bg = if danger { danger_fill() } else { ivory() }
+    let hover = if danger { danger_hover() } else { ivory_hi() }
+    let pressed = if danger { danger_pressed() } else { ui.Color.from_rgb(0xD8CCC4, 1.0) }
+    let fg = if danger { ivory_hi() } else { ink_dark() }
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_SEMIBOLD, .Center)
+        bg: .Some(bg)
+        hover_bg: .Some(if enabled { hover } else { bg })
+        pressed_bg: .Some(if enabled { pressed } else { bg })
+        color: .Some(fg)
+        radius: 9.0
+        pad: ui.Insets.xy(17.0, 0.0)
+        focus_for: id
+        opacity: if enabled { 1.0 } else { 0.36 }
+    })
+    if enabled {
+        v.button_box(key, label, .Hug, .Fixed { pt: 40.0 }, st, msg)
+    } else {
+        v.button_box(key, label, .Hug, .Fixed { pt: 40.0 }, st, Msg.Noop)
+        v.describe(ui.DISABLED, "")
+    }
+}
+
+priv fn draw_secondary_button(mut v: ui.View<Msg>, key: str, label: str, msg: Msg, enabled: bool) {
+    let id = v.scope_id().child(key)
+    let st = v.style(ui.Style {
+        font: ui.Font.aligned(13.0, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ivory().with_alpha(0.08))
+        pressed_bg: .Some(ivory().with_alpha(0.15))
+        color: .Some(ivory())
+        border_w: 1.0
+        border: .Some(edge())
+        radius: 9.0
+        pad: ui.Insets.xy(15.0, 0.0)
+        focus_for: id
+        opacity: if enabled { 1.0 } else { 0.4 }
+    })
+    if enabled {
+        v.button_box(key, label, .Hug, .Fixed { pt: 40.0 }, st, msg)
+    } else {
+        v.button_box(key, label, .Hug, .Fixed { pt: 40.0 }, st, Msg.Noop)
+        v.describe(ui.DISABLED, "")
+    }
+}
+
+priv fn draw_action_bar(s: State, mut v: ui.View<Msg>) {
+    let bar_st = v.style(ui.Style {
+        bg: .Some(bar_bg())
+        border_w: 1.0
+        border: .Some(hairline())
+        pad: ui.Insets { left: 26.0, top: 14.0, right: 22.0, bottom: 14.0 }
+    })
+    let perm = selected_has_permanent(s.cats)
+    let sel = selected_bytes(s.cats)
+    let can_clean = !s.scanning && sel > 0
+    let note = if s.scanning {
+        "Reading the allowlisted caches…"
+    } else if perm {
+        "Trash contents are permanently deleted. Everything else selected moves to Trash."
+    } else if sel > 0 {
+        "Selected entries move to ~/.Trash. Nothing frees until you empty it."
+    } else {
+        "Select a category to clean. Nothing is deleted before you confirm."
+    }
+    let note_st = v.style(ui.Style {
+        font: ui.Font.sized(12.0, ui.FACE_MEDIUM)
+        color: .Some(if perm { danger_text() } else { dusty() })
+    })
+    v.row("bar", ui.Box {
+        w: .Fill
+        h: .Fixed { pt: 68.0 }
+        style: bar_st
+        align: .Center
+        gap: 12.0
+    }, { mut v =>
+        v.text_box("note", note, .Fill, .Fixed { pt: 34.0 }, note_st)
+        draw_secondary_button(mut v, "rescan", "Rescan", Msg.Rescan, !s.scanning)
+        let label = if s.scanning {
+            "Scanning…"
+        } else if sel == 0 {
+            "Select a category"
+        } else if perm {
+            "Review & empty Trash"
+        } else {
+            "Review & clean"
+        }
+        draw_primary_button(mut v, "clean", label, Msg.AskClean, can_clean, perm)
+    })
+}
+
+priv fn draw_confirm(s: State, mut v: ui.View<Msg>) {
+    if !s.confirm || s.scanning || selected_bytes(s.cats) == 0 {
+        return
+    }
+    let perm = selected_has_permanent(s.cats)
+    let sel = selected_bytes(s.cats)
+    let scrim = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        bg: .Some(ui.Color.srgb(6u8, 2u8, 3u8, 0.68))
+    })
+    v.stack("confirm", ui.Box { style: scrim, w: .Fill, h: .Fill }, { mut v =>
+        // clicking the scrim cancels
+        v.col("center", ui.Box.fill(), { mut v =>
+            v.spacer("top", .Fixed { pt: 0.0 }, .Fill)
+            v.row("middle", ui.Box { h: .Hug, justify: .Center }, { mut v =>
+                let panel_st = v.style(ui.Style {
+                    overlay: true
+                    blocks_input: true
+                    bg: .Some(dialog_bg())
+                    border_w: 1.0
+                    border: .Some(edge())
+                    radius: 14.0
+                    pad: ui.Insets.all(22.0)
+                    shadow_blur: 32.0
+                    shadow_dy: 14.0
+                    shadow_alpha: 0.5
+                })
+                v.col("panel", ui.Box {
+                    w: .Fixed { pt: 440.0 }
+                    h: .Hug
+                    style: panel_st
+                    gap: 12.0
+                }, { mut v =>
+                    v.key(ui.KeyIn.Escape, ui.Mods {}, Msg.ConfirmCancel)
+                    let title_st = v.style(ui.Style {
+                        font: ui.Font.sized(18.0, ui.FACE_SEMIBOLD)
+                        color: .Some(ivory())
+                    })
+                    let title = if perm { "Clean and empty Trash?" } else { "Move ${format_bytes(sel)} to Trash?" }
+                    v.text("title", title, title_st)
+                    let body_st = v.style(ui.Style {
+                        font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+                        color: .Some(dusty())
+                    })
+                    let body = if perm {
+                        "Trash contents are permanently deleted — this cannot be undone. Any other selected entries move to Trash and stay recoverable until you empty it."
+                    } else {
+                        "Selected entries move to ~/.Trash. They stay recoverable until you empty Trash."
+                    }
+                    v.text("body", body, body_st)
+                    let line_st = v.style(ui.Style {
+                        font: tabular(13.0, ui.FACE_MEDIUM, .Right)
+                        color: .Some(ivory())
+                    })
+                    let row_name_st = v.style(ui.Style {
+                        font: ui.Font.sized(13.0, ui.FACE_MEDIUM)
+                        color: .Some(ivory())
+                    })
+                    v.col("selected", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }, { mut v =>
+                        for i in 0..s.cats.len() {
+                            if s.cats[i].selected {
+                                let dot_st = v.style(ui.Style { bg: .Some(category_color(s.cats[i].cat)), radius: 4.0 })
+                                v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 17.0 }, align: .Center, gap: 8.0 }, { mut v =>
+                                    v.rect("dot", ui.Box { style: dot_st, w: .Fixed { pt: 8.0 }, h: .Fixed { pt: 8.0 } })
+                                    v.text("name", s.cats[i].cat.title(), row_name_st)
+                                    v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+                                    v.text("size", format_bytes(s.cats[i].bytes), line_st)
+                                })
+                            }
+                        }
+                    })
+                    v.spacer("gap_btns", .Fill, .Fixed { pt: 4.0 })
+                    v.row("buttons", ui.Box { w: .Fill, h: .Hug, align: .Center, justify: .End, gap: 10.0 }, { mut v =>
+                        draw_secondary_button(mut v, "cancel", "Cancel", Msg.ConfirmCancel, true)
+                        let confirm_label = if perm { "Empty Trash & clean" } else { "Move to Trash" }
+                        draw_primary_button(mut v, "confirm_clean", confirm_label, Msg.ConfirmClean, true, perm)
+                    })
+                })
+            })
+            v.spacer("bottom", .Fixed { pt: 0.0 }, .Fill)
+        })
+    })
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let app_st = v.style(ui.Style { bg: .Some(canvas()) })
+    v.stack("app", ui.Box { w: .Fill, h: .Fill, style: app_st }, { mut v =>
+        v.col("content", ui.Box.fill(), { mut v =>
+            v.key(ui.KeyIn.Char { ch: 114u32 }, ui.Mods { cmd: true }, Msg.Rescan)
+            v.key(ui.KeyIn.Char { ch: 97u32 }, ui.Mods { cmd: true }, Msg.SelectAll)
+            v.row("body", ui.Box { w: .Fill, h: .Fill }, { mut v =>
+                draw_settling(s, mut v)
+                draw_inspector(s, mut v)
+            })
+            draw_action_bar(s, mut v)
+        })
+        draw_confirm(s, mut v)
+    })
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.os.Libc } {
+    match msg {
+        .Toggle(i) => toggle_category(mut s.cats, i),
+        .ToggleExpand(i) => toggle_expanded(mut s.cats, i),
+        .SelectAll => select_all_or_none(mut s.cats),
+        .Rescan => {
+            if !s.scanning {
+                s.scanning = true
+                s.confirm = false
+                s.receipt = .None
+                cmds.after(std.time.millis(30i64), Msg.DoScan)
+            }
+        }
+        .DoScan => {
+            let prev_sel: [bool; 4] = [false, false, false, false]
+            let prev_exp: [bool; 4] = [false, false, false, false]
+            for i in 0..s.cats.len() {
+                if i < 4u64 {
+                    prev_sel[i] = s.cats[i].selected
+                    prev_exp[i] = s.cats[i].expanded
+                }
+            }
+            let res = scan_home(s.home)
+            s.cats = move res.cats
+            for i in 0..s.cats.len() {
+                if i < 4u64 {
+                    s.cats[i].selected = prev_sel[i] && s.cats[i].bytes > 0
+                    s.cats[i].expanded = prev_exp[i] && s.cats[i].items.len() > 0
+                }
+            }
+            recalc(mut s)
+            s.scanning = false
+            s.confirm = false
+        }
+        .AskClean => {
+            if !s.scanning && selected_bytes(s.cats) > 0 {
+                s.confirm = true
+            }
+        }
+        .ConfirmCancel => s.confirm = false,
+        .ConfirmClean => {
+            s.confirm = false
+            let rec = clean_selected(s.home, mut s.cats)
+            recalc(mut s)
+            s.receipt = .Some(rec)
+            s.scanning = true
+            cmds.after(std.time.millis(30i64), Msg.DoScan)
+        }
+        .DismissReceipt => s.receipt = .None,
+        .Noop => (),
+    }
+    cmds
+}
+
+/// Same event loop as `ui.app.run`, but with a light native window and our settle-time sizing.
+pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, std.os.Libc } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let s = move state
+    let opened = false
+    let clean = true
+    defer { if !clean { r.abort_turn() } }
+    let spec = ui.app.WindowSpec {
+        kind: .Standard {
+            initial_size: ui.Size { w: 840.0, h: 620.0 }
+            min: .Some(ui.Size { w: 780.0, h: 580.0 })
+        }
+        theme: ui.tokens.Theme.Dark
+    }
+    while !r.should_exit() {
+        clean = false
+        r.sh.clear()
+        r.sh.window_with(ui.app.MAIN, "BloodVessel", spec)
+        r.reconcile_windows()
+        if !opened {
+            if !r.is_open(ui.app.MAIN) {
+                clean = true
+                return 2u8
+            }
+            opened = true
+        }
+        let pump = r.begin_pre_shell()
+        loop {
+            match move pump {
+                .Done => {
+                    if r.is_post_route() {
+                        break
+                    }
+                    if r.check_quit_after_step() {
+                        clean = true
+                        return 0u8
+                    }
+                    let qp = r.maybe_queue_quit()
+                    if !(qp is .Done) {
+                        pump = move qp
+                        continue
+                    }
+                    r.reconcile_wakes()
+                    r.begin_post_route()
+                    pump = r.poll_and_begin_route()
+                }
+                .Draw { slot } => {
+                    let leased = r.take_slot(slot)
+                    if move leased is .Some(lw) {
+                        defer r.restore_slot(slot, move lw)
+                        draw(s, mut lw.session.scene.draft)
+                    }
+                    pump = r.after_draw()
+                }
+                .On { slot, msg } => {
+                    let sink = r.begin_on_any(slot)
+                    let sink2 = on(mut s, move msg, move sink)
+                    pump = r.end_on_any(slot, move sink2)
+                }
+                .ShellChange { .. } => {
+                    pump = .Done
+                }
+            }
+        }
+        clean = true
+    }
+    0u8
+}

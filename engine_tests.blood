@@ -1,0 +1,259 @@
+/// Engine tests: real temp fixtures on the host filesystem, with libc metadata available.
+namespace bloodvessel
+
+priv fn alloc_of(path: str) -> u64 needs { std.os.Libc } {
+    let .Some(m) = host_lstat(path) else { return 0 }
+    if m.blocks > 0 {
+        m.blocks.to_u64() * 512u64
+    } else {
+        0
+    }
+}
+
+priv fn write_filled(path: str, n: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, Vec.filled<u8>(n, 65))?
+}
+
+priv fn join3(a: str, b: str, c: str) -> str {
+    std.path.join(std.path.join(a, b), c)
+}
+
+priv fn make_fixture(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let caches = join3(root, "Library", "Caches")
+    let logs = join3(root, "Library", "Logs")
+    let derived = std.path.join(std.path.join(std.path.join(std.path.join(root, "Library"), "Developer"), "Xcode"), "DerivedData")
+    let sim = std.path.join(std.path.join(std.path.join(std.path.join(root, "Library"), "Developer"), "CoreSimulator"), "Caches")
+    let npm = std.path.join(std.path.join(root, ".npm"), "_cacache")
+    let trash = std.path.join(root, ".Trash")
+    let outside = std.path.join(root, "outside_dir")
+
+    std.sys.Fs.make_dir_all(std.path.join(caches, "AppA"))?
+    std.sys.Fs.make_dir_all(std.path.join(caches, "com.apple.Safari"))?
+    std.sys.Fs.make_dir_all(std.path.join(caches, "Homebrew"))?
+    std.sys.Fs.make_dir_all(std.path.join(caches, "pip"))?
+    std.sys.Fs.make_dir_all(std.path.join(logs, "AppA"))?
+    std.sys.Fs.make_dir_all(std.path.join(derived, "Proj"))?
+    std.sys.Fs.make_dir_all(sim)?
+    std.sys.Fs.make_dir_all(std.path.join(npm, "content-v2"))?
+    std.sys.Fs.make_dir_all(trash)?
+    std.sys.Fs.make_dir_all(outside)?
+
+    write_filled(std.path.join(caches.clone(), "AppA/data.bin"), 5000)?
+    write_filled(std.path.join(caches.clone(), "AppA/hard.bin"), 0)?
+    // hard link to data.bin, must be counted once
+    std.sys.Fs.link_os(
+        std.path.OsPath.from_str(std.path.join(caches.clone(), "AppA/data.bin")),
+        std.path.OsPath.from_str(std.path.join(caches.clone(), "AppA/linked.bin")),
+    )?
+    write_filled(std.path.join(caches.clone(), "com.apple.Safari/sys.bin"), 7000)?
+    write_filled(std.path.join(caches.clone(), "Homebrew/bottle.tar"), 6000)?
+    write_filled(std.path.join(caches.clone(), "pip/wheel.whl"), 3000)?
+    write_filled(std.path.join(logs.clone(), "AppA/app.log"), 1500)?
+    write_filled(std.path.join(derived.clone(), "Proj/build.o"), 11000)?
+    write_filled(std.path.join(sim.clone(), "sim.data"), 2000)?
+    write_filled(std.path.join(npm.clone(), "content-v2/blob"), 8000)?
+    write_filled(std.path.join(trash.clone(), "old.txt"), 4000)?
+    write_filled(std.path.join(outside.clone(), "keep.bin"), 20000)?
+    write_filled(std.path.join(root, "outside.bin"), 9000)?
+    std.sys.Fs.symlink(std.path.join(root, "outside.bin"), std.path.join(caches.clone(), "AppA/escape.link"))?
+    std.sys.Fs.symlink(outside.clone(), std.path.join(caches, "LinkDir"))?
+}
+
+test "format_bytes uses decimal units and rounded tenths" {
+    assert format_bytes(0) == "0 B"
+    assert format_bytes(999) == "999 B"
+    assert format_bytes(1234) == "1.2 KB"
+    assert format_bytes(524_000_000) == "524 MB"
+    assert format_bytes(12_400_000_000) == "12.4 GB"
+    assert format_bytes(1_900_000_000) == "1.9 GB"
+    assert format_bytes(20_970_000) == "21.0 MB"
+    assert format_bytes(999_500_000_000) == "1000 GB"
+}
+
+test "scan counts allocated bytes, excludes protected stores, and never follows symlinks" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-scan")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        assert res.cats.len() == 4
+
+        let caches = res.cats[0]
+        assert caches.cat is Category.Caches
+        assert caches.items.len() == 1
+        assert caches.items[0].name == "AppA"
+        assert caches.selected
+        assert !caches.expanded
+        let app_dir = std.path.join(root, "Library/Caches/AppA")
+        let app_expected = alloc_of(std.path.join(app_dir.clone(), "data.bin"))
+            + alloc_of(std.path.join(app_dir.clone(), "hard.bin"))
+            + alloc_of(std.path.join(app_dir.clone(), "escape.link"))
+        assert caches.bytes == app_expected
+        let outside_bytes = alloc_of(std.path.join(root, "outside_dir/keep.bin"))
+        assert caches.bytes < outside_bytes
+
+        let logs = res.cats[1]
+        assert logs.bytes == alloc_of(std.path.join(root, "Library/Logs/AppA/app.log"))
+        assert logs.selected
+
+        let dev = res.cats[2]
+        // DerivedData project, simulator cache, Homebrew bottle, pip wheel, npm _cacache
+        assert dev.items.len() == 5
+        assert dev.bytes > 0
+
+        let trash = res.cats[3]
+        assert trash.items.len() == 1
+        assert trash.items[0].name == "old.txt"
+        assert !trash.selected
+
+        let sum = 0u64
+        for c in res.cats {
+            sum += c.bytes
+        }
+        assert sum == res.total_bytes
+        assert res.total_files > 0
+        assert res.skipped == 0
+    }
+}
+
+test "is_allowed_target accepts only immediate allowlisted children" {
+    let home = "/Users/example"
+    assert is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/AppA")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/AppA/sub")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/com.apple.Safari")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/Homebrew")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/pip")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/Google")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/BraveSoftware")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Documents/secret")
+    assert !is_allowed_target(home, Category.Caches, "/Users/example/Library/Caches/../Caches/AppA")
+    assert is_allowed_target(home, Category.Trash, "/Users/example/.Trash/old.txt")
+    assert !is_allowed_target(home, Category.Trash, "/Users/example/.Trash/sub/file")
+    assert is_allowed_target(home, Category.Developer, "/Users/example/.npm/_cacache")
+    assert !is_allowed_target(home, Category.Developer, "/Users/example/.npm/_cacache/content")
+    assert is_allowed_target(home, Category.Developer, "/Users/example/Library/Developer/Xcode/DerivedData/Proj")
+    assert is_allowed_target(home, Category.Logs, "/Users/example/Library/Logs/AppA")
+    assert !is_allowed_target("", Category.Caches, "/Users/example/Library/Caches/AppA")
+    assert !is_allowed_target(home, Category.Caches, "")
+}
+
+test "clean stages selected categories to Trash and leaves the rest untouched" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-clean")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        // select only the user caches category
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let want_bytes = res.cats[0].bytes
+        let want_items = res.cats[0].items.len()
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.staged_items == want_items
+        assert rec.staged_bytes == want_bytes
+        assert rec.failed_items == 0
+        assert rec.emptied_items == 0
+
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        assert !std.sys.Fs.exists(app_a)?
+        assert std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
+        // Developer cache is untouched
+        let derived_file = std.path.join(std.path.join(std.path.join(std.path.join(std.path.join(std.path.join(root, "Library"), "Developer"), "Xcode"), "DerivedData"), "Proj"), "build.o")
+        assert std.sys.Fs.exists(derived_file)?
+        // state reflects the move
+        assert res.cats[0].items.len() == 0
+        assert res.cats[0].bytes == 0
+    }
+}
+
+test "clean permanently removes Trash contents only when selected" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-trash")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 3
+        }
+        let want = res.cats[3].bytes
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.emptied_items == 1
+        assert rec.emptied_bytes == want
+        assert rec.had_permanent
+        assert rec.staged_items == 0
+        assert !std.sys.Fs.exists(std.path.join(root, ".Trash/old.txt"))?
+        // Other categories untouched
+        assert std.sys.Fs.exists(std.path.join(root, "Library/Caches/AppA"))?
+    }
+}
+
+test "executor refuses a target whose inode changed after scan" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-race")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        // Swap AppA for a different directory with the same name.
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        let moved = std.path.join(root, "moved_AppA")
+        std.sys.Fs.rename(app_a, moved)?
+        std.sys.Fs.make_dir_all(app_a)?
+        write_filled(std.path.join(app_a.clone(), "new.bin"), 9000)?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert std.sys.Fs.exists(std.path.join(app_a, "new.bin"))?
+        assert res.cats[0].items.len() == 1
+    }
+}
+
+test "executor refuses a symlink swapped into a scanned path" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-link")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        std.sys.Fs.rename(app_a, std.path.join(root, "AppA_saved"))?
+        let outside = std.path.join(root, "outside_dir")
+        std.sys.Fs.symlink(outside, app_a)?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert std.sys.Fs.exists(std.path.join(outside, "keep.bin"))?
+        assert res.cats[0].items.len() == 1
+    }
+}
+
+test "selection helpers count only toggled categories and never preselect Trash" {
+    let home = "/Users/example"
+    let a = CatData { cat: Category.Caches, items: [], bytes: 100, files: 1, skipped: 0, selected: true, expanded: false }
+    let b = CatData { cat: Category.Logs, items: [], bytes: 50, files: 1, skipped: 0, selected: false, expanded: false }
+    let c = CatData { cat: Category.Trash, items: [], bytes: 500, files: 1, skipped: 0, selected: false, expanded: false }
+    let cats: Vec<CatData> = [a, b, c]
+    assert total_bytes(cats) == 650
+    assert selected_bytes(cats) == 100
+    assert !selected_has_permanent(cats)
+    toggle_category(mut cats, 2)
+    assert selected_bytes(cats) == 600
+    assert selected_has_permanent(cats)
+    select_all_or_none(mut cats)
+    // any_on was true, so everything goes off; Trash never gets turned on by select-all
+    assert selected_bytes(cats) == 0
+    select_all_or_none(mut cats)
+    assert selected_bytes(cats) == 150
+    assert !cats[2].selected
+    let _ = home
+}
