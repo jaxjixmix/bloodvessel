@@ -271,28 +271,32 @@ priv fn draw_vessel(s: State, mut v: ui.View<Msg>) {
         justify: .End
         gap: 2.0
     }, { mut v =>
-        if s.total_bytes > 0 {
-            let total_f = s.total_bytes.to_f32()
-            let order: [u64; 4] = [3u64, 2u64, 1u64, 0u64]
-            for idx in order {
-                let cat_data = s.cats[idx]
-                if cat_data.bytes > 0 {
-                    let raw = 316.0 * (cat_data.bytes.to_f32() / total_f)
-                    let h = if raw < 8.0 { 8.0 } else { raw }
-                    let base = category_color(cat_data.cat)
-                    let alpha = if s.scanning { 0.55 } else if cat_data.selected { 1.0 } else { 0.30 }
-                    let st = v.style(ui.Style {
-                        bg: .Some(base)
-                        radius: 4.0
-                        corners: .Rounded
-                        opacity: alpha
-                    })
-                    v.rect(cat_data.cat.title(), ui.Box {
-                        style: st
-                        w: .Fill
-                        h: .Fixed { pt: h }
-                    })
-                }
+        let total_f = if s.total_bytes > 0 { s.total_bytes.to_f32() } else { 1.0 }
+        let order: [u64; 4] = [3u64, 2u64, 1u64, 0u64]
+        for idx in order {
+            let cat_data = s.cats[idx]
+            let target_h = if cat_data.bytes > 0 {
+                let raw = 316.0 * (cat_data.bytes.to_f32() / total_f)
+                if raw < 8.0 { 8.0 } else { raw }
+            } else {
+                0.0
+            }
+            // Liquid drains/settles on clean and rescan; MotionPref.Reduced snaps this to target.
+            let h = v.spring("strata_${idx}", target_h, motion.REFLOW)
+            if h > 0.5 {
+                let base = category_color(cat_data.cat)
+                let alpha = if s.scanning { 0.55 } else if cat_data.selected { 1.0 } else { 0.30 }
+                let st = v.style(ui.Style {
+                    bg: .Some(base)
+                    radius: 4.0
+                    corners: .Rounded
+                    opacity: alpha
+                })
+                v.rect(cat_data.cat.title(), ui.Box {
+                    style: st
+                    w: .Fill
+                    h: .Fixed { pt: h }
+                })
             }
         }
     })
@@ -853,6 +857,10 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     })
 }
 
+priv fn confirm_cancel_id() -> ui.Id {
+    ui.key("app").child("confirm").child("center").child("middle").child("panel").child("buttons").child("cancel")
+}
+
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.os.Libc } {
     match msg {
         .Toggle(i) => { if !s.confirm { toggle_category(mut s.cats, i) } }
@@ -895,6 +903,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .AskClean => {
             if !s.scanning && selected_bytes(s.cats) > 0 {
                 s.confirm = true
+                cmds.focus(confirm_cancel_id())
             }
         }
         .ConfirmCancel => s.confirm = false,
@@ -946,7 +955,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
 }
 
 /// Same event loop as `ui.app.run`, but with a light native window and our settle-time sizing.
-pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, std.os.Libc } {
+pub fn run_window(move state: State, reduced_motion: bool) -> u8 needs { ui.WindowHost, std.sys.Fs, std.os.Libc } {
     let r = ui.app.Runner.open<ui.app.Main, Msg>()
     defer r.close()
     let s = move state
@@ -959,6 +968,7 @@ pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, st
             min: .Some(ui.Size { w: 780.0, h: 580.0 })
         }
         theme: ui.tokens.Theme.Dark
+        motion: if reduced_motion { ui.MotionPref.Reduced } else { ui.MotionPref.Full }
     }
     let kickoff = true
     while !r.should_exit() {

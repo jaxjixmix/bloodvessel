@@ -1,9 +1,23 @@
 /// BloodVessel — a safe, honest Mac storage cleaner. Entry point.
 namespace bloodvessel
 
+/// Respect macOS System Settings → Accessibility → Display → Reduce motion.
+fn system_reduce_motion() -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/defaults")
+    std.sys.arg(mut cmd, "read")
+    std.sys.arg(mut cmd, "com.apple.universalaccess")
+    std.sys.arg(mut cmd, "reduceMotion")
+    let out = try { std.sys.Process.run(cmd)? } catch {
+        std.sys.IoError { .. } => return false
+        std.sys.Nonzero { .. } => return false
+    }
+    out.stdout.trim() == "1"
+}
+
 pub fn main() -> u8 {
     provide { ui.WindowHost, std.sys.Host, std.os.Libc } {
+        let reduced = system_reduce_motion()
         let state = new_state(home_dir())
-        run_window(move state)
+        run_window(move state, reduced)
     }
 }
