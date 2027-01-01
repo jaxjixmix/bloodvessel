@@ -390,3 +390,30 @@ test "clean creates a missing Trash directory with private permissions" {
         assert std.sys.Fs.exists(std.path.join(trash, "AppA"))?
     }
 }
+
+test "executor refuses when an allowlisted root is replaced by a different real directory" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-root-swap")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        // Preserve the selected leaf inode, but replace its parent root with a new directory.
+        let outside = std.path.join(root, "outside_dir")
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        let held = std.path.join(outside, "AppA")
+        std.sys.Fs.rename(app_a, held)?
+        let caches_root = std.path.join(root, "Library/Caches")
+        std.sys.Fs.remove_tree(caches_root)?
+        std.sys.Fs.make_dir_all(caches_root.clone())?
+        std.sys.Fs.rename(held.clone(), std.path.join(caches_root.clone(), "AppA"))?
+        let rec = clean_selected(root, mut res.cats)
+        assert rec.failed_items == 1
+        assert rec.staged_items == 0
+        assert std.sys.Fs.exists(std.path.join(caches_root, "AppA"))?
+        assert !std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
+    }
+}

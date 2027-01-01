@@ -21,6 +21,8 @@ pub struct Item {
     pub bytes: u64
     pub files: u64
     pub id: Option<std.sys.FileId>
+    /// Identity of the allowlisted parent root when the scan captured it; re-checked at clean.
+    pub root_id: Option<std.sys.FileId>
     pub is_dir: bool
 }
 
@@ -140,9 +142,9 @@ priv fn real_dir(path: str) -> bool needs { std.sys.Fs } {
 }
 
 /// Execution-boundary allowlist check: same rules as [[is_allowed_target]], plus the parent
-/// root must still be a real directory (never a symlink) and a depth-0 root itself must not
-/// have become a symlink.
-priv fn allowed_root_ok(home: str, c: Category, path: str) -> bool needs { std.sys.Fs } {
+/// root must still be the same real directory captured at scan time (never a symlink, never a
+/// different inode) and a depth-0 root itself must not have become a symlink.
+priv fn allowed_root_ok(home: str, c: Category, path: str, expected_root: Option<std.sys.FileId>) -> bool needs { std.sys.Fs } {
     if !is_allowed_target(home, c, path) {
         return false
     }
@@ -155,7 +157,13 @@ priv fn allowed_root_ok(home: str, c: Category, path: str) -> bool needs { std.s
                 return !(st.kind is std.sys.FileKind.Symlink)
             }
         } else if path.len() > root_path.len() + 1 && path.starts_with(root_path) && path.byte(root_path.len()) == '/' {
-            return real_dir(root_path)
+            let st = try { std.sys.Fs.lstat(root_path)? } catch { std.sys.IoError { .. } => return false }
+            if !(st.kind is std.sys.FileKind.Dir) {
+                return false
+            }
+            let .Some(want) = expected_root else { return false }
+            let .Some(got) = st.file_id() else { return false }
+            return want == got
         }
     }
     false
@@ -243,6 +251,7 @@ priv fn add_item(
     cat: Category,
     path: str,
     name: str,
+    root_id: Option<std.sys.FileId>,
     mut d: CatData,
     mut seen: Set<std.sys.FileId>,
 ) needs { std.sys.Fs, std.os.Libc } {
@@ -267,6 +276,7 @@ priv fn add_item(
         bytes: m.bytes,
         files: m.files,
         id: info.stat.file_id(),
+        root_id,
         is_dir: info.stat.kind is std.sys.FileKind.Dir,
     })
 }
@@ -292,8 +302,8 @@ pub fn scan_category(
     let roots = roots_for(cat)
     for r in roots {
         let root_path = std.path.join(home, r.rel)
-        let kind: Option<std.sys.FileKind> = try {
-            .Some(std.sys.Fs.stat(root_path)?.kind)
+        let root_stat: Option<std.sys.Stat> = try {
+            .Some(std.sys.Fs.stat(root_path)?)
         } catch {
             std.sys.IoError { kind, .. } => {
                 if !(kind is std.sys.IoKind.NotFound) {
@@ -302,13 +312,15 @@ pub fn scan_category(
                 .None
             }
         }
-        let .Some(k) = kind else { continue }
+        let .Some(rs) = root_stat else { continue }
+        let k = rs.kind
         if k is std.sys.FileKind.Symlink {
             continue
         }
+        let root_id = rs.file_id()
         if r.depth == 0 {
             if k is std.sys.FileKind.Dir || k is std.sys.FileKind.File {
-                add_item(cat, root_path, base_name(r.rel), mut d, mut seen)
+                add_item(cat, root_path, base_name(r.rel), root_id, mut d, mut seen)
             }
             continue
         }
@@ -326,7 +338,7 @@ pub fn scan_category(
             if e.kind is std.sys.FileKind.Symlink || excluded_entry(cat, r.rel, e.name) {
                 continue
             }
-            add_item(cat, std.path.join(root_path, e.name), e.name, mut d, mut seen)
+            add_item(cat, std.path.join(root_path, e.name), e.name, root_id, mut d, mut seen)
         }
     }
     d.items.sort_by { a, b => b.bytes.cmp(a.bytes) }
@@ -434,9 +446,10 @@ priv fn verify_and_clean(
     path: str,
     name: str,
     expected: Option<std.sys.FileId>,
+    expected_root: Option<std.sys.FileId>,
     trash_root: str,
 ) -> bool needs { std.sys.Fs, std.os.Libc } {
-    if !allowed_root_ok(home, cat, path) {
+    if !allowed_root_ok(home, cat, path, expected_root) {
         return false
     }
     let cur = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
@@ -480,7 +493,7 @@ pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.
         let kept_bytes: u64 = 0
         let kept_files: u64 = 0
         for item in move old_items {
-            let ok = verify_and_clean(home, cat, item.path, item.name, item.id, trash_root)
+            let ok = verify_and_clean(home, cat, item.path, item.name, item.id, item.root_id, trash_root)
             if ok {
                 if cat is Category.Trash {
                     rec.emptied_items += 1
