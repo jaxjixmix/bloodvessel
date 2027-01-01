@@ -12,6 +12,7 @@ pub enum Msg {
     AskClean,
     ConfirmCancel,
     ConfirmClean,
+    RestoreStaged,
     DismissReceipt,
     SelectAll,
     Noop,
@@ -33,6 +34,8 @@ pub struct State {
     /// Complete results saved at the start of a rescan, restored if the user cancels it.
     pub scan_backup: Vec<CatData>
     pub seen: Set<std.sys.FileId>
+    pub last_staged: Vec<StagedEntry>
+    pub restore_message: str
 }
 
 priv fn recalc(mut s: State) {
@@ -80,6 +83,8 @@ pub fn new_state(home: str) -> State {
         prev_exp: [false, false, false, false],
         scan_backup: Vec.new<CatData>(),
         seen: Set.new<std.sys.FileId>(),
+        last_staged: Vec.new<StagedEntry>(),
+        restore_message: "",
     }
 }
 
@@ -360,7 +365,7 @@ priv fn draw_mark(mut v: ui.View<Msg>) {
     })
 }
 
-priv fn draw_receipt(rec: Receipt, mut v: ui.View<Msg>) {
+priv fn draw_receipt(s: State, rec: Receipt, mut v: ui.View<Msg>) {
     let box_st = v.style(ui.Style {
         bg: .Some(receipt_bg())
         border_w: 1.0
@@ -387,14 +392,38 @@ priv fn draw_receipt(rec: Receipt, mut v: ui.View<Msg>) {
         pad: ui.Insets.xy(8.0, 0.0)
         focus_for: dis_id
     })
+    let res_id = v.scope_id().child("restore")
+    let res_st = v.style(ui.Style {
+        font: ui.Font.aligned(11.5, ui.FACE_MEDIUM, .Center)
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(ivory().with_alpha(0.08))
+        pressed_bg: .Some(ivory().with_alpha(0.15))
+        color: .Some(ivory())
+        border_w: 1.0
+        border: .Some(edge())
+        radius: 6.0
+        pad: ui.Insets.xy(8.0, 0.0)
+        focus_for: res_id
+    })
     v.col("receipt", ui.Box { w: .Fill, h: .Hug, style: box_st, gap: 3.0 }, { mut v =>
         v.row("head", ui.Box { w: .Fill, h: .Hug, align: .Center }, { mut v =>
             v.text("title", "Receipt", title_st)
             v.spacer("gap", .Fill, .Fixed { pt: 1.0 })
+            if s.last_staged.len() > 0 && !s.scanning {
+                v.button_box("restore", "Restore", .Fixed { pt: 78.0 }, .Fixed { pt: 24.0 }, res_st, Msg.RestoreStaged)
+                v.spacer("restore_gap", .Fixed { pt: 4.0 }, .Fixed { pt: 1.0 })
+            }
             v.button_box("dismiss", "Dismiss", .Fixed { pt: 74.0 }, .Fixed { pt: 24.0 }, dis_st, Msg.DismissReceipt)
         })
         let summary = receipt_summary(rec)
         v.text("summary", summary, line_st)
+        if s.restore_message.len() > 0 {
+            let note_st = v.style(ui.Style {
+                font: ui.Font.sized(11.5, ui.FACE_MEDIUM)
+                color: .Some(dusty())
+            })
+            v.text("restore_note", s.restore_message, note_st)
+        }
     })
 }
 
@@ -600,7 +629,7 @@ priv fn draw_inspector(s: State, mut v: ui.View<Msg>) {
         })
 
         if s.receipt is .Some(rec) {
-            draw_receipt(rec, mut v)
+            draw_receipt(s, rec, mut v)
             v.spacer("receipt_gap", .Fill, .Fixed { pt: 10.0 })
         }
 
@@ -832,6 +861,8 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .Rescan => {
             if !s.scanning && !s.confirm {
                 s.receipt = .None
+                s.last_staged = Vec.new<StagedEntry>()
+                s.restore_message = ""
                 start_scan(mut s)
                 cmds.after(std.time.millis(16i64), Msg.ScanStep)
             }
@@ -870,14 +901,45 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
         .ConfirmClean => {
             if s.confirm && !s.scanning && selected_bytes(s.cats) > 0 {
                 s.confirm = false
-                let rec = clean_selected(s.home, mut s.cats)
+                let staged: Vec<StagedEntry> = []
+                let rec = clean_selected_tracked(s.home, mut s.cats, mut staged)
                 recalc(mut s)
                 s.receipt = .Some(rec)
+                s.last_staged = move staged
+                s.restore_message = ""
                 start_scan(mut s)
                 cmds.after(std.time.millis(16i64), Msg.ScanStep)
             }
         }
-        .DismissReceipt => s.receipt = .None,
+        .RestoreStaged => {
+            if !s.scanning && !s.confirm && s.last_staged.len() > 0 {
+                let entries = std.mem.replace(mut s.last_staged, Vec.new<StagedEntry>())
+                let out = restore_staged(s.home, move entries)
+                let restored = out.restored
+                let failed = out.failed_items
+                s.last_staged = move out.remaining
+                if restored > 0 && failed > 0 {
+                    s.restore_message = "Restored ${restored} entries; ${failed} could not be restored (changed or original path occupied)."
+                } else if restored > 0 {
+                    if restored == 1 {
+                        s.restore_message = "Restored 1 entry to its original path."
+                    } else {
+                        s.restore_message = "Restored ${restored} entries to their original paths."
+                    }
+                } else {
+                    s.restore_message = "Nothing could be restored — entries changed or original paths are occupied."
+                }
+                if restored > 0 {
+                    start_scan(mut s)
+                    cmds.after(std.time.millis(16i64), Msg.ScanStep)
+                }
+            }
+        }
+        .DismissReceipt => {
+            s.receipt = .None
+            s.last_staged = Vec.new<StagedEntry>()
+            s.restore_message = ""
+        },
         .Noop => (),
     }
     cmds

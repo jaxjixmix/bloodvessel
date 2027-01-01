@@ -417,3 +417,52 @@ test "executor refuses when an allowlisted root is replaced by a different real 
         assert !std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
     }
 }
+
+test "restore_staged restores matching entries, fails closed on conflicts, and retries cleanly" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+        let td = std.r#test.TempDir.with_prefix("bloodvessel-restore")?
+        defer std.r#test.TempDir.close_quiet(move td)
+        let root = std.r#test.TempDir.path(td)
+        make_fixture(root)?
+        let res = scan_home(root)
+        for i in 0..res.cats.len() {
+            res.cats[i].selected = i == 0
+        }
+        let staged: Vec<StagedEntry> = []
+        let rec = clean_selected_tracked(root, mut res.cats, mut staged)
+        assert rec.staged_items == 1
+        assert staged.len() == 1
+        assert staged[0].cat is Category.Caches
+        let out = restore_staged(root, move staged)
+        assert out.restored == 1
+        assert out.failed_items == 0
+        assert out.remaining.len() == 0
+        assert std.sys.Fs.exists(std.path.join(root, "Library/Caches/AppA/data.bin"))?
+        assert !std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
+
+        // Stage again, then occupy the original path so restore must not overwrite it.
+        let res2 = scan_home(root)
+        for i in 0..res2.cats.len() {
+            res2.cats[i].selected = i == 0
+        }
+        let staged2: Vec<StagedEntry> = []
+        let rec2 = clean_selected_tracked(root, mut res2.cats, mut staged2)
+        assert rec2.staged_items == 1
+        let app_a = std.path.join(root, "Library/Caches/AppA")
+        std.sys.Fs.make_dir_all(app_a.clone())?
+        write_filled(std.path.join(app_a.clone(), "conflict.txt"), 123)?
+        let out2 = restore_staged(root, move staged2)
+        assert out2.restored == 0
+        assert out2.failed_items == 1
+        assert out2.remaining.len() == 1
+        assert std.sys.Fs.exists(std.path.join(app_a.clone(), "conflict.txt"))?
+        assert std.sys.Fs.exists(std.path.join(root, ".Trash/AppA/data.bin"))?
+        // Removing the conflict lets the retried restore succeed.
+        std.sys.Fs.remove_tree(app_a.clone())?
+        let out3 = restore_staged(root, move out2.remaining)
+        assert out3.restored == 1
+        assert out3.failed_items == 0
+        assert std.sys.Fs.exists(std.path.join(app_a, "data.bin"))?
+        assert !std.sys.Fs.exists(std.path.join(root, ".Trash/AppA"))?
+    }
+}

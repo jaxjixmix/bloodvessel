@@ -43,6 +43,22 @@ pub struct ScanResult {
     pub skipped: u64
 }
 
+/// One staged top-level entry: where it came from, where it now sits in Trash, and the
+/// identities captured before the move so a restore can re-verify both sides.
+pub struct StagedEntry {
+    pub cat: Category
+    pub original: str
+    pub trashed: str
+    pub id: Option<std.sys.FileId>
+    pub root_id: Option<std.sys.FileId>
+}
+
+pub struct RestoreOutcome {
+    pub restored: u64 = 0
+    pub failed_items: u64 = 0
+    pub remaining: Vec<StagedEntry>
+}
+
 @derive(Copy)
 pub struct Receipt {
     pub staged_items: u64 = 0
@@ -153,8 +169,8 @@ priv fn allowed_root_ok(home: str, c: Category, path: str, expected_root: Option
         let root_path = std.path.join(home, r.rel)
         if r.depth == 0 {
             if path == root_path {
-                let st = try { std.sys.Fs.lstat(path)? } catch { std.sys.IoError { .. } => return false }
-                return !(st.kind is std.sys.FileKind.Symlink)
+                // The leaf itself is identity-checked and symlink-refused by the caller.
+                return true
             }
         } else if path.len() > root_path.len() + 1 && path.starts_with(root_path) && path.byte(root_path.len()) == '/' {
             let st = try { std.sys.Fs.lstat(root_path)? } catch { std.sys.IoError { .. } => return false }
@@ -448,6 +464,7 @@ priv fn verify_and_clean(
     expected: Option<std.sys.FileId>,
     expected_root: Option<std.sys.FileId>,
     trash_root: str,
+    mut staged_out: Vec<StagedEntry>,
 ) -> bool needs { std.sys.Fs, std.os.Libc } {
     if !allowed_root_ok(home, cat, path, expected_root) {
         return false
@@ -468,10 +485,26 @@ priv fn verify_and_clean(
         return false
     }
     let .Some(dest) = unique_trash_dest(trash_root, name) else { return false }
-    try { std.sys.Fs.rename(path, dest)?; true } catch { std.sys.IoError { .. } => false }
+    let moved = try { std.sys.Fs.rename(path, dest)?; true } catch { std.sys.IoError { .. } => false }
+    if moved {
+        staged_out.push(StagedEntry {
+            cat,
+            original: path.clone(),
+            trashed: dest,
+            id: expected,
+            root_id: expected_root,
+        })
+    }
+    moved
 }
 
-pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.sys.Fs, std.os.Libc } {
+priv fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.sys.Fs, std.os.Libc } {
+    let staged: Vec<StagedEntry> = []
+    clean_selected_tracked(home, mut cats, mut staged)
+}
+
+/// Like [[clean_selected]], and records every staged entry so the caller can offer Restore.
+pub fn clean_selected_tracked(home: str, mut cats: Vec<CatData>, mut staged_out: Vec<StagedEntry>) -> Receipt needs { std.sys.Fs, std.os.Libc } {
     let rec = Receipt {}
     if home.is_empty() {
         rec.failed_items = 1
@@ -493,7 +526,7 @@ pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.
         let kept_bytes: u64 = 0
         let kept_files: u64 = 0
         for item in move old_items {
-            let ok = verify_and_clean(home, cat, item.path, item.name, item.id, item.root_id, trash_root)
+            let ok = verify_and_clean(home, cat, item.path, item.name, item.id, item.root_id, trash_root, mut staged_out)
             if ok {
                 if cat is Category.Trash {
                     rec.emptied_items += 1
@@ -518,6 +551,66 @@ pub fn clean_selected(home: str, mut cats: Vec<CatData>) -> Receipt needs { std.
         cats[ci].expanded = false
     }
     rec
+}
+
+priv fn direct_child_of(root: str, path: str) -> bool {
+    let n = root.len()
+    if path.len() <= n + 1 || !path.starts_with(root) || path.byte(n) != '/' {
+        return false
+    }
+    let rest = path[(n + 1)..]
+    rest.len() > 0 && !rest.contains("/") && rest != "." && rest != ".."
+}
+
+priv fn restore_one(home: str, trash_root: str, entry: StagedEntry) -> bool needs { std.sys.Fs, std.os.Libc } {
+    if entry.cat is Category.Trash {
+        return false
+    }
+    if !allowed_root_ok(home, entry.cat, entry.original, entry.root_id) {
+        return false
+    }
+    if !direct_child_of(trash_root, entry.trashed) {
+        return false
+    }
+    // Never overwrite something that appeared at the original path while staged.
+    let free = try { std.sys.Fs.exists(entry.original)? } catch { std.sys.IoError { .. } => return false }
+    if free {
+        return false
+    }
+    let cur = try { std.sys.Fs.lstat(entry.trashed)? } catch { std.sys.IoError { .. } => return false }
+    if cur.kind is std.sys.FileKind.Symlink {
+        return false
+    }
+    let .Some(want) = entry.id else { return false }
+    let .Some(got) = cur.file_id() else { return false }
+    if want != got {
+        return false
+    }
+    try { std.sys.Fs.rename(entry.trashed, entry.original)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Move previously staged entries back from Trash to their original allowlisted paths, but only
+/// when Trash is a real directory, the staged inode matches, the original parent root still
+/// matches its scanned identity, and nothing now occupies the original path.
+pub fn restore_staged(home: str, move entries: Vec<StagedEntry>) -> RestoreOutcome needs { std.sys.Fs, std.os.Libc } {
+    let out = RestoreOutcome { remaining: Vec.with_capacity<StagedEntry>(entries.len()) }
+    if home.is_empty() {
+        out.failed_items = entries.len()
+        out.remaining = move entries
+        return out
+    }
+    let trash_root = std.path.join(home, ".Trash")
+    let trash_ok = real_dir(trash_root)
+    for e in move entries {
+        let ok = if trash_ok { restore_one(home, trash_root, e) } else { false }
+        if ok {
+            out.restored += 1
+        } else {
+            out.failed_items += 1
+            out.remaining.push(move e)
+        }
+    }
+    out
 }
 
 pub fn format_bytes(n: u64) -> str {
