@@ -24,9 +24,9 @@ Design was recorded first in `docs/plans/2027-01-01-design.md`, `PRODUCT.md`, an
 
 - `bench.blood`: scan-only benchmark entry printing `scan_ms` and per-category totals for `$HOME`.
 - `benchmarks/README.md`: measured BloodVessel speed/RSS/size on Apple M2 + fixture docs, plus sourced comparison table against CleanMyMac, CCleaner, DaisyDisk, OnyX, AppCleaner, Lemon, built-in macOS Storage, with explicit "not measured" for competitor runtime/memory.
-- `dist/BloodVessel.app` (ad-hoc signed, Info.plist 0.2.0) + `dist/BloodVessel-0.2.0.dmg`; bundle id `dev.bloodvessel.app`, custom icon from the vessel palette. DMG verified with `hdiutil verify`, mounted, app launched from the mounted volume, signature verified, then detached. SHA-256 `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869`.
-- Public repo: https://github.com/jaxjixmix/bloodvessel (main); website https://jaxjixmix.github.io/bloodvessel/; releases `v0.1.0`, `v0.1.1`, `v0.2.0` (current DMG asset); Homebrew tap https://github.com/jaxjixmix/homebrew-tap (`brew tap jaxjixmix/tap && brew install --cask bloodvessel`).
-- 0.2.0 premium loop: chunked progressive scan + Cancel, root FileId binding, receipt Restore with verified staging map, dialog auto-focus, reduce-motion-aware strata spring; 20 tests pass; site published from `gh-pages` and assets refreshed.
+- `dist/BloodVessel.app` (ad-hoc signed, Info.plist 0.2.1) + `dist/BloodVessel-0.2.1.dmg`; bundle id `dev.bloodvessel.app`, custom icon from the vessel palette. DMG verified with `hdiutil verify`, mounted, app launched from the mounted volume, signature verified, then detached. SHA-256 `023bd6cb20f2d73fc27a1f05258e1343181930ba8d3015a351a8ca5b99a3a45e`.
+- Public repo: https://github.com/jaxjixmix/bloodvessel (main); website https://jaxjixmix.github.io/bloodvessel/; releases `v0.1.0`, `v0.1.1`, `v0.2.0`, `v0.2.1` (current DMG asset); Homebrew tap https://github.com/jaxjixmix/homebrew-tap (`brew tap jaxjixmix/tap && brew install --cask bloodvessel`).
+- 0.2.1 premium loop: chunked progressive scan + Cancel, root FileId binding, receipt Restore with verified staging map, dialog auto-focus, reduce-motion-aware strata spring; 20 tests pass; site published from `gh-pages` and assets refreshed.
 
 ## Final verification commands
 

@@ -23,7 +23,7 @@ priv fn make_ui_home(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     write_blob(std.path.join(root, ".Trash/old.tmp"), 4000)?
 }
 
-priv fn scan_to_end(mut s: State) needs { std.sys.Fs, std.os.Libc } {
+priv fn scan_to_end(mut s: State) needs { std.sys.Fs, std.os.Libc, std.sys.Process } {
     let guard: u64 = 0
     while s.scanning && guard < 8u64 {
         let _ = on(mut s, Msg.ScanStep, ui.Cmds.new<Msg>())
@@ -32,7 +32,7 @@ priv fn scan_to_end(mut s: State) needs { std.sys.Fs, std.os.Libc } {
     assert !s.scanning
 }
 
-priv fn scanned_state(root: str) -> State needs { std.sys.Fs, std.os.Libc } {
+priv fn scanned_state(root: str) -> State needs { std.sys.Fs, std.os.Libc, std.sys.Process } {
     let s = new_state(root)
     scan_to_end(mut s)
     s
@@ -60,7 +60,7 @@ test "receipt and row copy are honest about staging, permanence, and unreadable 
 }
 
 test "confirm flow opens, cancels, and stages only the selected category" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+    provide { std.sys.Host, std.os.Libc } {
         let td = std.r#test.TempDir.with_prefix("bloodvessel-ui")?
         defer std.r#test.TempDir.close_quiet(move td)
         let root = std.r#test.TempDir.path(td)
@@ -118,7 +118,7 @@ test "confirm flow opens, cancels, and stages only the selected category" {
 }
 
 test "confirm dialog blocks state changes and stale confirm-clean is ignored" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+    provide { std.sys.Host, std.os.Libc } {
         let td = std.r#test.TempDir.with_prefix("bloodvessel-ui-modal")?
         defer std.r#test.TempDir.close_quiet(move td)
         let root = std.r#test.TempDir.path(td)
@@ -145,7 +145,7 @@ test "confirm dialog blocks state changes and stale confirm-clean is ignored" {
 }
 
 test "chunked scan reports progress, cancels between categories, and restores on rescan cancel" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc } {
+    provide { std.sys.Host, std.os.Libc } {
         let td = std.r#test.TempDir.with_prefix("bloodvessel-ui-scan")?
         defer std.r#test.TempDir.close_quiet(move td)
         let root = std.r#test.TempDir.path(td)

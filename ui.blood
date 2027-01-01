@@ -13,6 +13,7 @@ pub enum Msg {
     ConfirmCancel,
     ConfirmClean,
     RestoreStaged,
+    OpenPermissions,
     DismissReceipt,
     SelectAll,
     Noop,
@@ -654,6 +655,26 @@ priv fn draw_inspector(s: State, mut v: ui.View<Msg>) {
         v.col("foot", ui.Box { w: .Fill, h: .Hug, style: foot_st, gap: 2.0 }, { mut v =>
             v.text("f1", "Reads only the allowlisted caches, logs, dev stores, and ~/.Trash.", foot_txt)
             v.text("f2", "No Documents, Desktop, browser profiles, or Xcode Archives.", foot_txt)
+            if s.skipped > 0 && !s.scanning {
+                let p_id = v.scope_id().child("perm_settings")
+                let p_st = v.style(ui.Style {
+                    font: ui.Font.aligned(11.0, ui.FACE_MEDIUM, .Center)
+                    bg: .Some(ui.Color.clear())
+                    hover_bg: .Some(ivory().with_alpha(0.08))
+                    pressed_bg: .Some(ivory().with_alpha(0.15))
+                    color: .Some(ivory())
+                    border_w: 1.0
+                    border: .Some(edge())
+                    radius: 6.0
+                    pad: ui.Insets.xy(9.0, 0.0)
+                    focus_for: p_id
+                })
+                v.row("perm", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 8.0, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 0.0 } }, { mut v =>
+                    let hint = "Unreadable places (like Trash) need Full Disk Access."
+                    v.text_box("hint", hint, .Fill, .Fixed { pt: 16.0 }, foot_txt)
+                    v.button_box("perm_settings", "Open Settings", .Fixed { pt: 104.0 }, .Fixed { pt: 24.0 }, p_st, Msg.OpenPermissions)
+                })
+            }
         })
     })
 }
@@ -857,11 +878,22 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
     })
 }
 
+/// Open System Settings → Privacy & Security → Full Disk Access. The app cannot grant this
+/// itself; the user toggles BloodVessel on (and relaunches) to read Trash and protected places.
+priv fn open_full_disk_access() -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/open")
+    std.sys.arg(mut cmd, "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
+    try { std.sys.Process.run(cmd)?; true } catch {
+        std.sys.IoError { .. } => false
+        std.sys.Nonzero { .. } => false
+    }
+}
+
 priv fn confirm_cancel_id() -> ui.Id {
     ui.key("app").child("confirm").child("center").child("middle").child("panel").child("buttons").child("cancel")
 }
 
-pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.os.Libc } {
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> needs { std.sys.Fs, std.os.Libc, std.sys.Process } {
     match msg {
         .Toggle(i) => { if !s.confirm { toggle_category(mut s.cats, i) } }
         .ToggleExpand(i) => { if !s.confirm { toggle_expanded(mut s.cats, i) } }
@@ -944,6 +976,9 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
                 }
             }
         }
+        .OpenPermissions => {
+            let _ = open_full_disk_access()
+        }
         .DismissReceipt => {
             s.receipt = .None
             s.last_staged = Vec.new<StagedEntry>()
@@ -955,7 +990,7 @@ pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> 
 }
 
 /// Same event loop as `ui.app.run`, but with a light native window and our settle-time sizing.
-pub fn run_window(move state: State, reduced_motion: bool) -> u8 needs { ui.WindowHost, std.sys.Fs, std.os.Libc } {
+pub fn run_window(move state: State, reduced_motion: bool) -> u8 needs { ui.WindowHost, std.sys.Fs, std.os.Libc, std.sys.Process } {
     let r = ui.app.Runner.open<ui.app.Main, Msg>()
     defer r.close()
     let s = move state

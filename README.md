@@ -23,7 +23,7 @@ The window opens after the first scan completes (typically a few seconds for lar
 
 ## Install from DMG
 
-Grab `BloodVessel-0.2.0.dmg` (1.47 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.2.0.dmg`):
+Grab `BloodVessel-0.2.1.dmg` (1.47 MB) from the GitHub Releases page (maintainer local copy: `dist/BloodVessel-0.2.1.dmg`):
 
 1. Open the DMG and drag `BloodVessel.app` to `Applications`.
 2. Or with Homebrew:
@@ -36,7 +36,7 @@ brew install --cask bloodvessel
 The app is **ad-hoc signed but not notarized** (no Apple Developer ID yet). On first launch, right-click `BloodVessel.app` → **Open**, or approve it in System Settings → Privacy & Security → **Open Anyway**. If macOS quarantined a downloaded copy: `xattr -dr com.apple.quarantine /Applications/BloodVessel.app`.
 3. Requires macOS 15+ on Apple Silicon.
 
-DMG SHA-256: `62b33669f75367e8379df07789783da2b5260030093f800d1636856515de5869`.
+DMG SHA-256: `023bd6cb20f2d73fc27a1f05258e1343181930ba8d3015a351a8ca5b99a3a45e`.
 
 ## What it scans
 
@@ -58,6 +58,17 @@ Nothing else is read or changed. No Documents, Desktop, browser profiles, Applic
 5. **Receipt** reports staged bytes, permanently removed bytes, and skipped entries separately. Staging does not free space; the copy says to empty Trash to reclaim it. A rescan after cleaning refreshes the categories while preserving the user's selection intent.
 
 The app uses user-level permissions only: no root, no privileged helper, no TCC Full Disk Access requirement (granting it only makes the Trash category readable and cleanable). It never sends telemetry and has no update/rule downloads.
+
+## Permissions
+
+BloodVessel needs no special permission to clean the safe cache and log categories — it runs as your user and touches only the allowlist. **Full Disk Access is optional** and only needed to inspect and permanently empty `~/.Trash` (and any other protected folder that shows as unreadable).
+
+1. Scan. When a location is unreadable, the footer shows **Open Settings** next to "Unreadable places (like Trash) need Full Disk Access."
+2. Click **Open Settings** — it opens System Settings → Privacy & Security → Full Disk Access. (Or open that pane manually.)
+3. Turn **BloodVessel** on (click **+** and pick `/Applications/BloodVessel.app` if it is not listed yet).
+4. Quit and relaunch BloodVessel, then press **Rescan**. Trash should now show its contents; skipped counts drop.
+
+The app cannot toggle this permission itself — macOS only allows the user to grant it. Do not confuse this with the first-launch Gatekeeper step (right-click → Open) for the ad-hoc signed DMG; that is separate from Full Disk Access.
 
 ## Honest limitations
 
@@ -90,7 +101,7 @@ The paper's invariants that the code implements: allocated vs logical accounting
 
 ## Audit
 
-Security, performance, accessibility, and packaging audit report with remediation log: [`docs/AUDIT.md`](docs/AUDIT.md). Latest release: `v0.2.0` (non-blocking progressive scan with Cancel, receipt Restore, root FileId binding, dialog focus, reduce-motion-aware strata, 20 tests).
+Security, performance, accessibility, and packaging audit report with remediation log: [`docs/AUDIT.md`](docs/AUDIT.md). Latest release: `v0.2.1` (non-blocking progressive scan with Cancel, receipt Restore, root FileId binding, dialog focus, reduce-motion-aware strata, 20 tests).
 
 ## Tests
 
